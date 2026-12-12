@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Redesign the GitHub Pages site as a specification sheet: results table as proof in
+  the first viewport, self-hosted Libre Franklin and JetBrains Mono, scientific
+  foundations section with verified references.
+- Rewrite README for release: problem statement, real demo output, honest limitations.
+- Add PRODUCT.md, DESIGN.md and a generated example HTML report (docs/example-report.html).
+
 ## 0.1.1 — 2026-12-13
 
 - Fix `load_config` treating raw YAML text as a filesystem path, which raised

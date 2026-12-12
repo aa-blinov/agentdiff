@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentDiff report — exp_20261212_191757_b40247</title>
+<style>:root{color-scheme:light dark}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;margin:0;background:#0d1117;color:#e6edf3}
+main{max-width:1120px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:22px;margin:0 0 4px} .sub{color:#8b949e;font-size:13px;margin-bottom:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:24px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:14px 16px}
+.card h2{font-size:14px;margin:0 0 8px} .card .row{display:flex;justify-content:space-between;font-size:13px;color:#8b949e;margin:3px 0}
+.card .row b{color:#e6edf3;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:24px}
+th,td{border:1px solid #30363d;padding:6px 10px;text-align:left} th{background:#161b22}
+.badge{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:600}
+.ok{background:#1a7f37;color:#fff}.bad{background:#b42318;color:#fff}.warn{background:#9e8a00;color:#fff}
+.err{background:#8957e5;color:#fff}.muted{background:#484f58;color:#fff}
+.note{border-left:3px solid #9e8a00;background:#161b22;padding:8px 12px;font-size:13px;margin-bottom:20px}
+pre{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:12px;overflow:auto;font-size:12px;max-height:480px}
+h3{font-size:15px;margin:20px 0 8px}</style></head>
+<body><main>
+<h1>AgentDiff report</h1>
+<div class="sub">Experiment exp_20261212_191757_b40247 · humanizer-ru-skill-test · runs: 4 · baseline: baseline · candidate: candidate</div>
+<div class="note">Insufficient evidence to establish a reliable improvement. Paired tasks: 1.</div>
+<div class="cards"><section class="card"><h2>baseline <span class="badge muted">baseline</span></h2><div class="row"><span>Agent</span><b>opencode</b></div><div class="row"><span>Model</span><b>openrouter/meta/muse-ember-1.1:free</b></div><div class="row"><span>Success rate</span><b>100.0% (2/2 valid)</b></div><div class="row"><span>Median duration</span><b>127.03s</b></div><div class="row"><span>Total tokens</span><b>466994</b></div><div class="row"><span>Total cost USD</span><b>0.00</b></div></section><section class="card"><h2>candidate <span class="badge muted">candidate</span></h2><div class="row"><span>Agent</span><b>opencode</b></div><div class="row"><span>Model</span><b>openrouter/meta/muse-ember-1.1:free</b></div><div class="row"><span>Success rate</span><b>50.0% (1/2 valid)</b></div><div class="row"><span>Median duration</span><b>361.20s</b></div><div class="row"><span>Total tokens</span><b>533436</b></div><div class="row"><span>Total cost USD</span><b>0.00</b></div></section></div>
+<h3>Task matrix</h3>
+<table><thead><tr><th>Task</th><th>baseline</th><th>candidate</th></tr></thead><tbody><tr><td>Rewrite a bureaucratic announcement in plain Russian<br><small>rewrite-announcement</small></td><td><span class="badge ok">succeeded</span> <span class="badge ok">succeeded</span> </td><td><span class="badge warn">timeout</span> <span class="badge ok">succeeded</span> </td></tr></tbody></table>
+<h3>Runs</h3>
+<table><thead><tr><th>Run</th><th>Task</th><th>Variant</th><th>Repeat</th><th>Status</th><th>Duration (s)</th><th>Tokens</th><th>Cost USD</th></tr></thead><tbody><tr><td>run_000</td><td>rewrite-announcement</td><td>baseline</td><td>0</td><td><span class="badge ok">succeeded</span></td><td>39.65</td><td>195567</td><td>0.00</td></tr><tr><td>run_001</td><td>rewrite-announcement</td><td>baseline</td><td>1</td><td><span class="badge ok">succeeded</span></td><td>214.42</td><td>271427</td><td>0.00</td></tr><tr><td>run_002</td><td>rewrite-announcement</td><td>candidate</td><td>0</td><td><span class="badge warn">timeout</span></td><td>600.77</td><td>186402</td><td>0.00</td></tr><tr><td>run_003</td><td>rewrite-announcement</td><td>candidate</td><td>1</td><td><span class="badge ok">succeeded</span></td><td>121.63</td><td>347034</td><td>0.00</td></tr></tbody></table>
+
+<p class="sub">Generated locally by AgentDiff 0.1.0. Unknown metrics are shown as unavailable, never as zero. No external resources are loaded.</p>
+</main></body></html>

@@ -39,3 +39,26 @@ suggests a verification command. Prompts are built from the commit subject/body 
 never the gold patch. `--validate` performs fail-to-pass validation (check fails at the
 parent, passes at the fix commit) in throwaway copies; unvalidated candidates are marked
 `unverified`. Nothing is written to disk unless `--output DIR` is given.
+
+## Scientific foundations
+
+1. Jimenez, C. E. et al. "SWE-bench: Can Language Models Resolve Real-World GitHub
+   Issues?" ICLR 2024; arXiv:2310.06770. — Tasks built from real GitHub issues and PRs
+   with fail-to-pass tests. Basis for `discover` and for test-defined success.
+2. Chen, M. et al. "Evaluating Large Language Models Trained on Code." arXiv:2107.03374,
+   2021 (HumanEval). — Functional correctness by executing unit tests over repeated
+   samples. Basis for repeats and reported denominators.
+3. Wilson, E. B. "Probable Inference, the Law of Succession, and Statistical Inference."
+   Journal of the American Statistical Association, 1927. — Wilson score interval for a
+   binomial proportion; used for every success-rate CI95 (well-behaved at small n,
+   where the normal approximation is not).
+4. Dietterich, T. G. "Approximate Statistical Tests for Comparing Supervised
+   Classification Learning Algorithms." Neural Computation 10(7):1895–1923, 1998.
+   doi:10.1162/089976698300017197. — Paired comparisons require paired tests with
+   correctly estimated variance. Basis for paired-by-task deltas and for refusing a
+   superiority claim on insufficient paired data.
+5. Georges, A., Buytaert, D. & Eeckhout, L. "Statistically Rigorous Java Performance
+   Evaluation." ACM SIGPLAN Notices 42(10):57–76, 2007.
+   doi:10.1145/1297105.1297033. — Repeat, warm up, report medians/intervals, never one
+   run. Basis for repeats, median/p95 durations, and the setup/agent/evaluation
+   wall-clock split.

@@ -1,142 +1,291 @@
 # AgentDiff
 
-**Benchmark your coding agents. Measure what actually works.**
+Benchmark your coding agents. Measure what actually works.
 
-🌐 Website: <https://aa-blinov.github.io/agentdiff/> · 📦 Release: [v0.1.1](https://github.com/aa-blinov/agentdiff/releases/tag/v0.1.1)
+AgentDiff is a local, open-source harness for controlled comparisons of AI coding
+agents. You change a model, install a Skill, add an MCP server or rewrite
+`AGENTS.md`, and you want to know whether the change helped. AgentDiff runs the same
+task on the same starting commit under two configurations, scores both with your own
+checks, and reports the difference in success rate, tokens, wall time and cost.
 
-AgentDiff is a local, open-source benchmark harness for AI coding agents. It runs the
-*same task* on the *same starting code* under different configurations — a different agent,
-model, Skill, MCP server, or set of instructions — then scores every attempt with the same
-objective checks (your tests, file checks, diff guards) and produces a reproducible report.
+Website: <https://aa-blinov.github.io/agentdiff/>
+Release: [v0.1.1](https://github.com/aa-blinov/agentdiff/releases/tag/v0.1.1)
 
-Stop guessing whether the new Skill helps. Measure it.
+## The problem
 
-## Why
+Agent tooling changes faster than anyone can evaluate it. A new Skill may cost twice
+the tokens and fix nothing. A cheaper model may pass your tests more often than an
+expensive one. Without a repeatable comparison, these decisions are made from
+impressions, and regressions are noticed weeks later.
 
-You install a Skill, switch models, or rewrite `AGENTS.md`, and have no way to know if
-anything actually improved. AgentDiff gives you the pytest-style answer:
+AgentDiff treats a comparison as an experiment: fixed starting commit, fixed prompt,
+fixed checks, multiple runs, and a report that states what the data does and does not
+support.
 
-- baseline vs candidate, on identical starting commits, in independent workspaces;
-- success measured by **your verification commands**, never by an LLM judge;
-- tokens, cost, and duration recorded when the agent reports them (unknown is shown as
-  unknown, never as zero);
-- paired statistics per task, with an explicit "insufficient evidence" note when the
-  sample is too small to claim an improvement.
+## What it does
+
+- Runs your installed coding agents, or any CLI through a command template.
+- Materializes each run from the same commit into a fresh workspace, without the
+  source `.git` history.
+- Overlays per-variant skills and config files, then captures the result diff before
+  hidden evaluation files are applied.
+- Scores runs with your commands, file assertions and diff guards. No LLM judge.
+- Records normalized events in JSONL, metrics in SQLite and artifacts per run: patch,
+  logs, verification results, token and cost data.
+- Reports successes, failures, timeouts and invalid runs separately, with paired
+  comparisons and Wilson intervals.
+- Enforces budgets, supports resume and rerun from an immutable manifest, and exits
+  non-zero when a quality gate fails.
 
 ## Demo
 
-```bash
-$ agentdiff compare \
-    --baseline opencode --baseline-model openrouter/meta/muse-ember-1.1:free \
-    --candidate opencode --candidate-model openrouter/meta/muse-ember-1.1:free \
-    --candidate-config ./configs/with-agents-md \
-    --task "Fix the failing authentication test" \
-    --verify "pytest tests/auth -q"
+A real result from this repository's skill test, produced by the command below
+(`examples/skill-comparison-real`):
 
- RESULTS
- Metric             Baseline    Candidate   Delta
- Success rate          0.0%        100.0%   +100.0 pp
- Median duration        42.1s         38.7s     -8.1%
- Total tokens            12.4K         11.9K     -4.0%
- Report: .agentdiff/experiments/exp_.../reports/index.html
+```
+$ agentdiff run --config benchmark.yaml
+
+Benchmark: humanizer-ru-skill-test
+Tasks: 1   Variants: 2   Repeats: 2   Total runs: 4
+
+Metric             Baseline    Candidate   Delta
+Success rate          100.0%        50.0%   -50.0 pp
+Median duration        127.0s       361.2s   +184.3%
+Total tokens          466,994      533,436   +14.2%
+
+Insufficient evidence to establish a reliable improvement. (paired tasks: 1)
+Report: .agentdiff/experiments/exp_20261212_191757_b40247/reports/index.html
 ```
 
-Reports are self-contained HTML files (no server, no CDN), plus Markdown/JSON/CSV exports
-and SVG badges generated from the actual numbers.
+The candidate installed a real third-party skill and still lost to the baseline: it
+was slower and one run timed out. AgentDiff reports this as it happened.
 
 ## Quickstart
 
-Prerequisites: Python 3.11+, Git, and at least one coding-agent CLI installed and
-authenticated (`doctor` checks this).
+Requirements: Python 3.11 or newer, Git, and at least one coding agent CLI installed
+and authenticated. `agentdiff doctor` checks all of it.
 
 ```bash
-# from a local checkout (this repository)
+git clone https://github.com/aa-blinov/agentdiff.git
+cd agentdiff
 uv sync
+
 uv run agentdiff doctor
 uv run agentdiff init
 uv run agentdiff validate
-
-# edit .agentdiff/benchmark.yaml: pick agents/models, describe tasks, add verification
 uv run agentdiff run --json
-
-# inspect results
-uv run agentdiff results
 uv run agentdiff show <experiment-id>
 uv run agentdiff report <experiment-id> --format html
 ```
 
-For a no-agent-needed tour of the engine, use the deterministic `fake` adapter
-(explicitly selected with `agent: fake`; patch files are declared in config):
+`init` writes `.agentdiff/benchmark.yaml`, `tasks/` and `variants/`. Edit the config,
+then run. To compare two configurations without writing YAML:
 
 ```bash
-uv run agentdiff compare --agent fake --skill ./skills/review \
-  --task "Fix add()" --verify "python -m pytest -q" --dry-run
+# same agent, with and without a skill
+uv run agentdiff compare --agent opencode --skill ./skills/review \
+  --task "Fix the failing authentication test" --verify "pytest tests/auth -q"
+
+# two agents, two models
+uv run agentdiff compare --baseline opencode --candidate codex \
+  --baseline-model MODEL_A --candidate-model MODEL_B \
+  --task "Fix the failing authentication test" --verify "pytest tests/auth -q"
+
+# print the generated config and exit
+uv run agentdiff compare ... --dry-run
 ```
+
+If no agent is available, the deterministic `fake` adapter exercises the whole engine:
+
+```bash
+uv run agentdiff run --config examples/quickstart/benchmark.yaml
+```
+
+Credentials are never written by AgentDiff. Provider keys belong in the environment
+of the agent CLI, for example `OPENROUTER_API_KEY`; manifests store `${VAR}`
+placeholders, not values.
 
 ## Supported agents
 
-| Agent | Status | Headless mode | Tokens/cost |
+| Agent | Status | Headless invocation | Usage data |
 |---|---|---|---|
-| OpenCode (`opencode`) | verified against `opencode run --help` and live runs | `run --format json --auto --model` | parsed from `step_finish` (incl. reported cost) |
-| Muse (`codex`) | verified against `codex exec --help` | `exec --json -m -C -s workspace-write` | parsed from `turn.completed` usage |
-| Any CLI (`generic`) | bring-your-own | argv template in config (`{prompt}`, `{model}`, `{workspace}`) | best-effort JSON parsing |
-| Claude Code (`claude-code`) | detection only | **unverified — use `generic` with your own command** | — |
-| `fake` | test/demo only | deterministic scenarios | synthetic, config-declared |
+| OpenCode | verified against the installed CLI and live runs | `opencode run --format json --auto --model <provider/model>` | tokens and reported cost parsed from `step_finish` |
+| Codex CLI | flags verified against `codex exec --help` | `codex exec --json -m <model> -C <dir> -s workspace-write` | tokens parsed from `turn.completed` |
+| Generic | any CLI, argv template with `{prompt}`, `{model}`, `{workspace}` | your command | best-effort JSON parsing |
+| Claude Code | detection only | not verified, use the generic adapter | not available |
+| fake | tests and demos | configuration only | synthetic, declared in config |
 
-Authentication always uses the agent CLI's own official mechanisms (subscriptions,
-API keys in the environment). AgentDiff never extracts tokens and never proxies
-subscription APIs. See [docs/adapters.md](docs/adapters.md).
+Claude Code is not wired into the headless runner because its flags were not verified
+on a machine with the binary. The adapter refuses to guess instead of inventing them.
 
-## How it works
+## Commands
 
-1. **Plan** — tasks × variants × repeats matrix from `benchmark.yaml` (strict Pydantic
-   validation, `${ENV}` expansion with explicit errors, JSON Schema via `agentdiff schema`).
-2. **Isolate** — each run materializes the base commit into a fresh workspace with a
-   single-commit Git history (the original `.git` object database is never exposed, so
-   gold patches cannot leak through history).
-3. **Run** — the adapter executes the agent, streaming normalized events to `events.jsonl`;
-   timeouts kill the process; secrets are redacted from every artifact.
-4. **Evaluate** — the agent's diff is captured first; hidden evaluator files are overlaid
-   only afterwards; your checks run in the workspace.
-5. **Report** — SQLite + per-run artifacts (patch, logs, events, metrics), terminal table,
-   HTML/Markdown/JSON reports, quality gates with CI exit codes.
+| Command | Purpose |
+|---|---|
+| `agentdiff init` | create `.agentdiff/` with a starter benchmark |
+| `agentdiff doctor` | check Git, Docker, agents, versions, configuration |
+| `agentdiff validate` | strict configuration validation |
+| `agentdiff schema` | print the JSON Schema for `benchmark.yaml` |
+| `agentdiff run` | run an experiment from configuration |
+| `agentdiff compare` | build and run an ad hoc two-variant comparison |
+| `agentdiff results` | list experiments |
+| `agentdiff show` | print one experiment summary |
+| `agentdiff report` | write HTML, Markdown, JSON, CSV or a badge |
+| `agentdiff badge` | render an SVG badge from recorded values |
+| `agentdiff rerun` | new experiment from a saved manifest |
+| `agentdiff resume` | continue an interrupted experiment |
+| `agentdiff discover` | mine task candidates from Git history |
+| `agentdiff clean` | delete old results, with confirmation |
 
-Configuration, budgets (`max_usd`, `max_runs`, `max_tokens`, time limits), resume/rerun
-from immutable manifests, and Git-history task discovery are documented in
-[docs/configuration.md](docs/configuration.md) and [docs/methodology.md](docs/methodology.md).
+`run`, `compare`, `rerun`, `resume` and `results` accept `--json` for machine-readable
+output. `run --ci` writes a GitHub step summary and returns a non-zero exit code when a
+gate fails. `--pricing-file` attaches a model price table for cost estimation.
 
-## Security & privacy
+## Configuration
 
-Local-first, telemetry off, no data leaves your machine except through the coding agents
-you run. Reports redact known secret shapes and exclude diffs/logs by default (opt-in
-`--include-diffs`). The local sandbox is **not** a security boundary — treat agent-run
-code as trusted-code execution; see [docs/security.md](docs/security.md) and
-[SECURITY.md](SECURITY.md).
+```yaml
+version: 1
 
-## Limitations (honest list)
+benchmark:
+  name: python-backend-benchmark
 
-- Docker sandbox *execution* is not wired into the orchestrator yet; selecting
-  `execution.sandbox: docker` fails loudly instead of pretending. A hardened Docker
-  command runner exists in `agentdiff.sandbox.docker` for trusted commands.
-- Claude Code headless flags are unverified without a local binary; the adapter refuses
-  to guess. Use `generic` with your verified `claude` command.
-- Local mode has no network restriction. `restricted` networking is refused rather than
-  faked, because the local sandbox cannot enforce it.
-- A strict money cap cannot be guaranteed when a provider reports cost late or not at
-  all; unknown cost is tracked as unknown and can reject the experiment if configured.
-- One run proves little about a nondeterministic agent — AgentDiff says so in the report
-  instead of crowning a winner on n=1.
+execution:
+  sandbox: local          # docker is refused until implemented
+  repeats: 3
+  parallelism: 2
+  timeout_seconds: 600
+  budget:
+    max_usd: 20
+    max_runs: 50
+    unknown_cost_policy: reject
+
+variants:
+  baseline:
+    agent: opencode
+    model: ${MODEL_ID}
+  candidate:
+    agent: opencode
+    model: ${MODEL_ID}
+    skills: [./skills/optimized]
+    config_files:
+      AGENTS.md: ./configs/optimized/AGENTS.md
+
+tasks:
+  - id: fix-auth
+    title: Fix authentication bug
+    base_commit: HEAD
+    prompt: |
+      Fix the authentication bug. Preserve the public API.
+    verification:
+      - id: tests
+        command: pytest tests/auth -q
+        required: true
+    eval_files:
+      tests/test_hidden_auth.py: ./hidden/test_hidden_auth.py
+
+evaluation:
+  gates:
+    - metric: success_rate
+      relative_to: baseline
+      min_delta_percentage_points: -5
+    - metric: estimated_cost_usd
+      relative_to: baseline
+      max_ratio: 1.10
+
+report:
+  formats: [html, markdown, json]
+```
+
+Details: [docs/configuration.md](docs/configuration.md).
+
+## How a run works
+
+1. The plan enumerates tasks, variants and repeats, and checks budgets before
+   anything starts.
+2. The sandbox materializes the base commit into a new directory with a single-commit
+   Git history. The original repository is untouched.
+3. Variant skills and config files are copied into the workspace. The agent runs, and
+   its events are normalized into `events.jsonl`.
+4. The diff is captured. Only then are hidden evaluation files applied and the checks
+   executed, so an agent cannot edit the tests that grade it.
+5. Metrics are recomputed from persisted events, stored in SQLite, and rendered into
+   reports.
+
+## Evaluation methodology
+
+- Success requires every required check to pass.
+- Invalid runs (`error`, `cancelled`, `skipped`) are excluded from success-rate
+  denominators and counted separately. Failed checks and timeouts are unsuccessful
+  runs, not infrastructure errors.
+- Variants are compared paired by task, with the delta expressed in percentage points.
+  Below three paired tasks the report prints "Insufficient evidence to establish a
+  reliable improvement" instead of a verdict.
+- Success rates carry a 95% Wilson interval. Durations report median and mean, with
+  p95 once there are at least five observations.
+- Cost is `reported`, `estimated` from your price table, or `unavailable`. Unknown is
+  never treated as zero, and coverage counts are shown.
+- No composite score is produced by default.
+
+References behind these choices: SWE-bench (arXiv:2310.06770), HumanEval
+(arXiv:2107.03374), Wilson (JASA 1927, doi:10.1080/01621459.1927.10502953),
+Dietterich (Neural Computation 1998, doi:10.1162/089976698300017197), Georges et al.
+(SIGPLAN Notices 2007, doi:10.1145/1297105.1297033). Full text in
+[docs/methodology.md](docs/methodology.md).
+
+## Reports and CI
+
+`agentdiff report <id> --format html` writes a self-contained page: overview, task
+matrix, run table and, on request, diffs. The page loads no external resources and
+escapes agent-produced text. Markdown, JSON, CSV and SVG badges are generated from the
+same data.
+
+A generated report is committed as [docs/example-report.html](docs/example-report.html).
+It is the HTML output of the skill experiment shown above, unedited.
+
+`agentdiff run --ci` writes a GitHub step summary when `GITHUB_STEP_SUMMARY` is set,
+and returns exit code 1 when a gate fails. A workflow example is in
+[.github/workflows/benchmark.yml](.github/workflows/benchmark.yml).
+
+## Security and privacy
+
+- No telemetry, no backend, no account. Results stay in `.agentdiff/`.
+- Known secret shapes and secret-looking keys are redacted from events, logs,
+  manifests, errors and reports. Redaction is best effort, not a guarantee.
+- The local sandbox is not a security boundary. Agent code runs with your user rights
+  and environment, because it needs them to authenticate. Use it on repositories you
+  trust.
+- Agent CLIs that discover globally installed skills can leak them into a baseline.
+  Isolate the agent profile for clean comparisons; experiment 1 in
+  `examples/skill-comparison-real` documents exactly this leak.
+- Docker execution is not wired into the orchestrator yet. Selecting it fails with an
+  error instead of pretending. A hardened Docker runner exists for trusted commands.
+
+Details: [docs/security.md](docs/security.md) and [SECURITY.md](SECURITY.md).
+
+## Limitations
+
+- Docker sandbox execution is unfinished. Local mode has no network isolation and no
+  `restricted` network policy; the request is refused rather than faked.
+- Claude Code headless support is unverified.
+- A strict money cap cannot be guaranteed when the provider reports cost late or not
+  at all.
+- The statistics describe the tasks you wrote. One task with two repeats proves very
+  little, and the report says so.
+- MCP servers are configured through variant config files only; there is no dedicated
+  MCP abstraction yet.
 
 ## Roadmap
 
-Docker execution mode · Claude Code adapter verification · structured JUnit parsing ·
-public reproducible benchmark suites (AGENTS.md on/off, model cost/quality curves).
+Docker execution in the orchestrator, Claude Code headless adapter, JUnit XML parsing,
+richer HTML dashboard, published benchmark suites for AGENTS.md and model comparisons.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Tests are the contract: write the failing test
-first, then the implementation; `uv run pytest -q` and `uv run ruff check src tests`.
+Tests come first: write the failing test, then the implementation. Before a pull
+request run `uv run pytest -q` and `uv run ruff check src tests`. Adapter command
+shapes must be verified against the real binary, and unavailable capability must be
+declared, not simulated. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).
