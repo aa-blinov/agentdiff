@@ -47,6 +47,7 @@
 
   /* first viewport */
   .first{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px;padding:56px 0 64px;align-items:start}
+  .first > *{min-width:0}
   @media(max-width:980px){.first{grid-template-columns:1fr;gap:36px}}
   h1{font-weight:800;font-size:clamp(36px,4.6vw,56px);line-height:1.04;letter-spacing:-.03em;color:var(--ink);margin:0 0 20px;text-wrap:balance}
   .sub{font-size:18.5px;color:var(--muted);margin:0 0 26px;max-width:46ch}
