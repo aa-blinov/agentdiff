@@ -111,6 +111,8 @@
   .diagram .link-blue{fill:none;stroke:var(--blue);stroke-width:2}
   .figure figcaption{margin-top:10px;font-size:14px;color:var(--muted);max-width:78ch}
   .figure figcaption strong{color:var(--ink)}
+  .fig-hint{display:none}
+  @media(max-width:560px){.fig-hint{display:inline;color:var(--ink)}}
 
   .steps{display:grid;grid-template-columns:repeat(4,1fr);border-top:1.5px solid var(--ink)}
   .step{padding:18px 18px 4px 0}
@@ -282,7 +284,7 @@
           <text class="sub" x="260" y="438">insufficient-evidence note on small samples · exit code from the quality gate</text>
         </svg>
       </div>
-      <figcaption><strong>Figure 1.</strong> Both lanes start from the same commit and differ only in configuration. The checks are shared and run after each diff is captured, so the comparison is paired by task rather than aggregated into a single score.</figcaption>
+      <figcaption><strong>Figure 1.</strong> Both lanes start from the same commit and differ only in configuration. The checks are shared and run after each diff is captured, so the comparison is paired by task rather than aggregated into a single score. <span class="fig-hint">The diagram and the wide tables scroll sideways on a phone.</span></figcaption>
     </figure>
 
     <div class="steps">
