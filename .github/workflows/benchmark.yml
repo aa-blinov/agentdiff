@@ -1,0 +1,26 @@
+name: Agent Benchmark (example)
+
+# Copy this workflow into your repository and wire your agent's auth via secrets.
+# AgentDiff itself is local-first; uploading reports as artifacts is opt-in here.
+on:
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - name: Install AgentDiff
+        run: uv sync --extra dev
+      # Install + authenticate your coding agent here (never expose secrets to
+      # workflows triggered by untrusted forks/pull requests).
+      - name: Doctor
+        run: uv run agentdiff doctor --json
+      - name: Run benchmark
+        run: uv run agentdiff run --ci --json
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentdiff-reports
+          path: .agentdiff/experiments/

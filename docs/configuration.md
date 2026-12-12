@@ -1,0 +1,80 @@
+# Configuration
+
+`agentdiff init` creates `.agentdiff/benchmark.yaml`. The full schema is available via
+`agentdiff schema` (JSON Schema generated from the Pydantic models). Validation is strict:
+unknown fields, unsupported versions, duplicate task ids, and missing environment
+variables are hard errors naming the offending field.
+
+```yaml
+version: 1
+benchmark:
+  name: python-backend-benchmark
+
+execution:
+  sandbox: local          # local | docker (docker execution not yet wired; fails loudly)
+  repeats: 3
+  parallelism: 2
+  timeout_seconds: 600
+  randomize_order: true
+  budget:
+    max_usd: 20           # known/reported spend tracked between runs
+    max_runs: 50
+    max_tokens: 1000000
+    unknown_cost_policy: reject   # allow | reject
+
+variants:
+  baseline:
+    agent: opencode
+    model: ${MODEL_ID}    # expanded from the environment; missing var = explicit error
+  candidate:
+    agent: opencode
+    model: ${MODEL_ID}
+    skills: [./skills/optimized]
+    config_files:
+      AGENTS.md: ./configs/optimized/AGENTS.md
+
+tasks:
+  - id: fix-auth
+    title: Fix authentication bug
+    base_commit: HEAD
+    prompt: |
+      Fix the authentication bug. Preserve the public API.
+    verification:
+      - id: tests
+        command: pytest tests/auth -q
+        required: true
+    eval_files:           # overlaid AFTER the agent runs (hidden tests)
+      tests/test_hidden_auth.py: ./hidden/test_hidden_auth.py
+
+evaluation:
+  gates:
+    - metric: success_rate
+      relative_to: baseline
+      min_delta_percentage_points: -5
+    - metric: estimated_cost_usd
+      relative_to: baseline
+      max_ratio: 1.10
+
+report:
+  formats: [html, markdown, json]
+```
+
+Verification check kinds: `command` (shell command, exit code), `file`
+(exists/absent/contains/not_contains), `git_diff` (forbidden paths, test-deletion guard).
+
+Pricing for cost estimation is supplied at runtime (`--pricing-file`, JSON or YAML:
+`{"model-id": {"input_per_mtok": 2.0, "output_per_mtok": 4.0}}`). Reported cost from the
+agent wins over estimates; unknown cost stays unknown (never zero).
+
+## CLI quick comparisons
+
+```bash
+agentdiff compare --baseline opencode --candidate codex \
+  --task "Fix it" --verify "pytest -q"
+agentdiff compare --agent opencode --skill ./skills/review/SKILL.md \
+  --task "Refactor" --verify "pytest -q"        # baseline vs baseline+skill
+agentdiff compare --agent codex \
+  --baseline-config ./configs/baseline --candidate-config ./configs/optimized \
+  --task "Fix" --verify "pytest -q"             # config dirs become config_files
+agentdiff compare ... --dry-run                 # print generated config
+```

@@ -1,0 +1,41 @@
+# Methodology & statistics
+
+Coding agents are nondeterministic; AgentDiff is built to not overclaim.
+
+- **Repeats & pairing** — `execution.repeats` runs each task×variant multiple times.
+  Variants are compared *paired by task* (same task, same base commit), reported as the
+  mean success-rate delta in percentage points.
+- **Insufficient evidence** — with fewer than 3 paired tasks the report carries:
+  *"Insufficient evidence to establish a reliable improvement."* No universal score is
+  invented; quality and cost are reported separately.
+- **Invalid vs unsuccessful** — `error`/`cancelled`/`skipped` runs (sandbox prep,
+  adapter crash, missing binary) are excluded from success-rate denominators but always
+  counted (`n_invalid`). `failed` (checks failed) and `timeout` are unsuccessful valid runs.
+- **Uncertainty** — per-variant success rates carry a Wilson 95% interval; durations
+  report median/mean (p95 once n≥5).
+- **Cost honesty** — cost is `reported` (agent-provided), `estimated` (tokens × your
+  pricing table), or `unavailable`. Unknown is never zero. Cost-per-success is reported
+  alongside total cost; failed runs are not silently dropped from totals.
+- **Tokens** — cumulative usage events (running totals) are detected and aggregated by
+  max-per-field, never double-summed. Missing per-run token data stays `null`, and
+  coverage (`tokens_known_runs`, `cost_known_runs`) is shown in summaries.
+- **Randomization** — `execution.randomize_order` shuffles the run plan (seeded in tests).
+
+## Sandbox isolation caveat for skill tests
+
+The local sandbox shares the host home directory. Agent CLIs that discover *globally
+installed* skills/configs (e.g. OpenCode reads `~/.agents/skills` and
+`~/.config/opencode/skills`) can therefore leak the candidate's advantage into the
+baseline. For a clean skill A/B in local mode, point the agent at an isolated profile
+(`USERPROFILE`/`HOME` = empty temp dir, credentials via environment only) — see
+`examples/skill-comparison-real/`, where exactly this leak was found in run 1 and
+fixed in run 2. Docker isolation would remove the whole class.
+
+## Git discovery
+
+`agentdiff discover --since 90d --limit 20` mines history for fix-like commits
+(single-parent, non-lockfile, non-docs, bounded size), extracts changed tests, and
+suggests a verification command. Prompts are built from the commit subject/body only —
+never the gold patch. `--validate` performs fail-to-pass validation (check fails at the
+parent, passes at the fix commit) in throwaway copies; unvalidated candidates are marked
+`unverified`. Nothing is written to disk unless `--output DIR` is given.

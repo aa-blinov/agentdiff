@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentDiff — Benchmark your coding agents</title>
+<meta name="description" content="Local, open-source benchmarking for AI coding agents. Same task, same starting code, objective checks — measure what actually works.">
+<meta property="og:title" content="AgentDiff — Benchmark your coding agents">
+<meta property="og:description" content="Measure what actually works: agents, models, Skills, MCP and instructions, compared on your own tasks with your own tests.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aa-blinov.github.io/agentdiff/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root{
+    --bg:#090d13; --bg2:#0d1219; --panel:#101623; --panel2:#131b2b;
+    --line:#1f2a3d; --line2:#2a3850;
+    --text:#e8eef7; --muted:#93a4bb; --faint:#5f7189;
+    --accent:#34d399; --accent2:#38bdf8; --amber:#fbbf24; --red:#f87171; --violet:#a78bfa;
+    --radius:14px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent2);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+  ::selection{background:rgba(52,211,153,.35)}
+  code,kbd{font-family:var(--mono)}
+
+  /* ---------- nav ---------- */
+  header{position:sticky;top:0;z-index:20;background:rgba(9,13,19,.82);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:28px;height:60px}
+  .brand{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:700;font-size:16px;letter-spacing:-.02em}
+  .brand:hover{text-decoration:none}
+  .brand svg{flex:none}
+  .nav nav{display:flex;gap:22px;margin-left:auto;font-size:14px}
+  .nav nav a{color:var(--muted)}
+  .nav nav a:hover{color:var(--text);text-decoration:none}
+  .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--muted);font-family:var(--mono)}
+  .pill b{color:var(--accent);font-weight:600}
+  @media(max-width:760px){.nav nav a:not(:last-child){display:none}}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;padding:88px 0 56px;overflow:hidden}
+  .hero::before{content:"";position:absolute;inset:0;background:
+    radial-gradient(700px 380px at 18% -10%,rgba(52,211,153,.13),transparent 60%),
+    radial-gradient(800px 420px at 88% 0%,rgba(56,189,248,.10),transparent 60%);
+    pointer-events:none}
+  .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.18em;color:var(--accent);text-transform:uppercase;margin:0 0 18px}
+  h1{font-size:clamp(36px,6vw,62px);line-height:1.06;letter-spacing:-.03em;margin:0 0 18px;font-weight:750}
+  h1 .grad{background:linear-gradient(92deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{font-size:19px;color:var(--muted);max-width:720px;margin:0 0 28px}
+  .cta{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .btn{display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:11px 18px;font-size:15px;font-weight:600;border:1px solid transparent}
+  .btn:hover{text-decoration:none;transform:translateY(-1px)}
+  .btn-primary{background:var(--accent);color:#06231a}
+  .btn-primary:hover{background:#4fe3b0}
+  .btn-ghost{border-color:var(--line2);color:var(--text);background:rgba(255,255,255,.02)}
+  .btn-ghost:hover{border-color:var(--accent2)}
+  .sub-note{font-size:13px;color:var(--faint);font-family:var(--mono)}
+
+  /* ---------- terminal ---------- */
+  .term{margin-top:38px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+  .term-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .dot{width:11px;height:11px;border-radius:50%}
+  .term-title{margin-left:8px;font-family:var(--mono);font-size:12px;color:var(--faint)}
+  .term-body{padding:18px 20px;font-family:var(--mono);font-size:13.5px;line-height:1.65;overflow-x:auto;white-space:pre}
+  .term .cmd{color:var(--text)}
+  .term .prompt{color:var(--accent)}
+  .term .dim{color:var(--faint)}
+  .term .ok{color:var(--accent)}
+  .term .warn{color:var(--amber)}
+  .term .bad{color:var(--red)}
+  .caret{display:inline-block;width:8px;height:16px;background:var(--accent);vertical-align:-3px;animation:blink 1.1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .term-cap{padding:10px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--faint)}
+  @media(prefers-reduced-motion:reduce){.caret{animation:none}html{scroll-behavior:auto}}
+
+  /* ---------- KPI strip ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:34px 0 8px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .kpi b{display:block;font-size:24px;letter-spacing:-.02em}
+  .kpi span{font-size:13px;color:var(--muted)}
+  @media(max-width:760px){.kpis{grid-template-columns:repeat(2,1fr)}}
+
+  section{padding:64px 0 8px}
+  h2{font-size:30px;letter-spacing:-.025em;margin:0 0 10px}
+  .section-lede{color:var(--muted);max-width:760px;margin:0 0 28px;font-size:16px}
+  .reveal{opacity:0;transform:translateY(14px);transition:opacity .6s ease,transform .6s ease}
+  .reveal.in{opacity:1;transform:none}
+  @media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}}
+
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:600px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;transition:border-color .2s,transform .2s}
+  .card:hover{border-color:var(--line2);transform:translateY(-2px)}
+  .card .icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.25);margin-bottom:12px}
+  .card h3{margin:0 0 6px;font-size:16px}
+  .card p{margin:0;color:var(--muted);font-size:14px}
+
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;counter-reset:step}
+  @media(max-width:900px){.steps{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.steps{grid-template-columns:1fr}}
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .step::before{counter-increment:step;content:counter(step,decimal-leading-zero);font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.15em}
+  .step h3{margin:8px 0 6px;font-size:15px}
+  .step p{margin:0;color:var(--muted);font-size:14px}
+
+  table{border-collapse:collapse;width:100%;font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line)}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-weight:600}
+  tr:last-child td{border-bottom:none}
+  td{color:var(--muted)}
+  td:first-child{color:var(--text);font-weight:600}
+  .tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;font-family:var(--mono)}
+  .tag-ok{background:rgba(52,211,153,.14);color:var(--accent);border:1px solid rgba(52,211,153,.35)}
+  .tag-warn{background:rgba(251,191,36,.12);color:var(--amber);border:1px solid rgba(251,191,36,.35)}
+  .tag-mut{background:rgba(147,164,187,.12);color:var(--muted);border:1px solid var(--line2)}
+  .table-scroll{overflow-x:auto;border-radius:var(--radius)}
+
+  .codeblock{position:relative;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius)}
+  .codeblock pre{margin:0;padding:18px 20px;overflow-x:auto;font-family:var(--mono);font-size:13.5px;line-height:1.7;color:var(--text)}
+  .codeblock .c{color:var(--faint)}
+  .copy-btn{position:absolute;top:10px;right:10px;background:var(--panel2);border:1px solid var(--line2);color:var(--muted);border-radius:8px;padding:5px 10px;font-size:12px;font-family:var(--mono);cursor:pointer}
+  .copy-btn:hover{color:var(--text);border-color:var(--accent)}
+
+  footer{border-top:1px solid var(--line);margin-top:84px;padding:34px 0 44px;color:var(--faint);font-size:13.5px}
+  .foot{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+  .foot nav{display:flex;gap:18px;margin-left:auto}
+  .foot a{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#">
+      <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#101623"/><path d="M14 22h36M14 32h24M14 42h30" stroke="#34d399" stroke-width="5" stroke-linecap="round"/><path d="M44 32l6 6-6 6" stroke="#e6edf3" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      AgentDiff
+    </a>
+    <span class="pill">release <b>v0.1.0</b></span>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#results">Real results</a>
+      <a href="#agents">Agents</a>
+      <a href="#quickstart">Quickstart</a>
+      <a href="https://github.com/aa-blinov/agentdiff">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Open source · Local-first · Apache-2.0</p>
+      <h1>Benchmark your coding agents.<br><span class="grad">Measure what actually works.</span></h1>
+      <p class="lede">You changed the model, added a Skill, rewrote AGENTS.md. Did it help?
+        AgentDiff runs the <strong>same task</strong> on the <strong>same starting code</strong> under different
+        configurations and scores every attempt with <strong>your own tests</strong> — then reports the delta
+        in success, tokens, time and cost.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="#quickstart">Get started →</a>
+        <a class="btn btn-ghost" href="https://github.com/aa-blinov/agentdiff">Star on GitHub</a>
+      </div>
+      <p class="sub-note">zero infrastructure · sqlite + files · telemetry off by default</p>
+
+      <div class="term" aria-label="Terminal demo">
+        <div class="term-bar">
+          <span class="dot" style="background:#f87171"></span>
+          <span class="dot" style="background:#fbbf24"></span>
+          <span class="dot" style="background:#34d399"></span>
+          <span class="term-title">agentdiff — real experiment output</span>
+        </div>
+        <div class="term-body"><span class="prompt">$</span> <span class="cmd" id="typed">agentdiff run --config benchmark.yaml</span><span class="caret"></span>
+<span class="dim">Benchmark: humanizer-ru-skill-test · Tasks: 1 · Variants: baseline, candidate · Repeats: 2 · Total runs: 4</span>
+
+<span class="dim">Metric             Baseline    Candidate   Delta</span>
+Success rate          <span class="ok">100.0%</span>        <span class="bad">50.0%</span>      <span class="bad">-50.0 pp</span>
+Median duration        127.0s        <span class="warn">361.2s</span>     <span class="warn">+184.3%</span>
+Total tokens          467.0K        533.4K        +14.2%
+
+<span class="warn">Insufficient evidence to establish a reliable improvement. (paired tasks: 1)</span>
+<span class="dim">Report: .agentdiff/experiments/exp_20261212_191757_b40247/reports/index.html</span></div>
+        <div class="term-cap">Verbatim numbers from a real run: OpenCode + Muse Ember 1.1 Free, baseline vs candidate with the humanizer-ru skill. The contender was slower and timed out once — AgentDiff reports it anyway.</div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi reveal"><b>99 tests</b><span>passing in CI, TDD-grown</span></div>
+        <div class="kpi reveal"><b>2 adapters</b><span>OpenCode &amp; Codex verified live</span></div>
+        <div class="kpi reveal"><b>0 servers</b><span>SQLite + files, runs anywhere</span></div>
+        <div class="kpi reveal"><b>100%</b><span>of metrics traced to artifacts</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <section id="features" class="reveal">
+      <h2>Everything you need to stop guessing</h2>
+      <p class="section-lede">Built like a test runner for agents: declarative config, isolated runs, objective gates, reproducible reports.</p>
+      <div class="grid">
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg></div>
+          <h3>Objective verification</h3>
+          <p>Command, file and git-diff checks from your config. Hidden evaluator files are overlaid only after the agent finishes — no LLM judge, no tampering wins.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h5"/></svg></div>
+          <h3>Isolated, reproducible runs</h3>
+          <p>Every run starts from the same commit in a fresh workspace with a clean single-commit history — gold patches can't leak through Git.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="4"/></svg></div>
+          <h3>Budgets &amp; quality gates</h3>
+          <p>Cap USD, tokens, runs and time; unknown cost is never faked as zero. Gates fail CI with a proper exit code.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><path d="M4 4v6h6M20 20v-6h-6"/><path d="M20 9a8 8 0 0 0-14-3L4 8M4 15a8 8 0 0 0 14 3l2-2"/></svg></div>
+          <h3>Tasks from your Git history</h3>
+          <p><code>agentdiff discover</code> mines fix commits, extracts their tests and validates fail-to-pass before a task joins your benchmark.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></div>
+          <h3>Reports you can share</h3>
+          <p>Self-contained HTML dashboards, Markdown, JSON, CSV and SVG badges — all computed from persisted events, diffs and metrics.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <h3>Private by default</h3>
+          <p>Secrets are redacted from logs, manifests and reports. No telemetry, no backend, no account. Your code stays on your machine.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="reveal">
+      <h2>How it works</h2>
+      <p class="section-lede">One YAML file describes the experiment. AgentDiff builds the task × variant × repeat matrix and does the rest.</p>
+      <div class="steps">
+        <div class="step"><h3>Plan</h3><p>Strictly validated config, env expansion, budget pre-flight, randomized order if you want it.</p></div>
+        <div class="step"><h3>Isolate</h3><p>Fresh materialization of the base commit per run; skills and config files overlaid per variant.</p></div>
+        <div class="step"><h3>Run &amp; evaluate</h3><p>Agent streams normalized events; diff captured; hidden tests overlaid; your checks decide.</p></div>
+        <div class="step"><h3>Report &amp; gate</h3><p>Paired statistics, honest uncertainty, HTML/MD/JSON reports, badges — and a CI exit code.</p></div>
+      </div>
+    </section>
+
+    <section id="results" class="reveal">
+      <h2>Measured, not vibes</h2>
+      <p class="section-lede">A real skill, tested end-to-end: <strong>humanizer-ru</strong> (rewrite bureaucratic Russian into plain Russian, facts preserved).
+      The skill's own scanner scored the source text <strong>26/100</strong>. Two clean A/B experiments, repeats = 2,
+      OpenCode + Muse Ember 1.1 Free. Full setup in the repo:
+      <a href="https://github.com/aa-blinov/agentdiff/tree/main/examples/skill-comparison-real">examples/skill-comparison-real</a>.</p>
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th>Run set</th><th>Baseline (no skill)</th><th>Candidate (+ humanizer-ru)</th><th>Scanner</th></tr></thead>
+        <tbody>
+          <tr><td>Shared profile</td><td>2/2 succeeded · 154K/204K tokens · 34–36 s</td><td>2/2 succeeded · 531K/583K tokens · 248–307 s</td><td>92, 94 → 99, 94</td></tr>
+          <tr><td>Isolated profile</td><td>2/2 succeeded · 467K tokens · 127 s median</td><td>1/2 + 1 timeout · 533K tokens · 361 s median</td><td>96, 92 → 95, 92</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="section-lede" style="margin-top:14px">Verdict: on this task the model already rewrites cleanly; the skill mainly costs tokens and time.
+      AgentDiff says so — with an explicit <em>“Insufficient evidence”</em> note instead of crowning a winner on n=1.
+      That honesty is the product.</p>
+    </section>
+
+    <section id="agents" class="reveal">
+      <h2>Agents</h2>
+      <p class="section-lede">Bring your own agent and your own models. Command shapes below were verified against the installed CLIs — never invented.</p>
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th>Agent</th><th>Status</th><th>Headless mode</th><th>Tokens / cost</th></tr></thead>
+        <tbody>
+          <tr><td>OpenCode</td><td><span class="tag tag-ok">verified</span></td><td><code>run --format json --auto --model</code></td><td>parsed incl. reported cost</td></tr>
+          <tr><td>Codex CLI</td><td><span class="tag tag-ok">verified</span></td><td><code>exec --json -m -C -s workspace-write</code></td><td>parsed from usage events</td></tr>
+          <tr><td>Any CLI (generic)</td><td><span class="tag tag-ok">bring-your-own</span></td><td>argv template in config</td><td>best-effort JSON parsing</td></tr>
+          <tr><td>Claude Code</td><td><span class="tag tag-warn">detection only</span></td><td>unverified — use generic</td><td>—</td></tr>
+          <tr><td>fake (tests)</td><td><span class="tag tag-mut">deterministic</span></td><td>scenarios in config</td><td>synthetic, declared</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section id="quickstart" class="reveal">
+      <h2>Quickstart</h2>
+      <p class="section-lede">Prerequisites: Python 3.11+, Git, and an authenticated coding agent (<code>doctor</code> checks everything).</p>
+      <div class="codeblock">
+        <button class="copy-btn" data-copy="quickstart-code" type="button">copy</button>
+        <pre id="quickstart-code"><span class="c"># from a local checkout of this repository</span>
+uv sync
+uv run agentdiff doctor
+uv run agentdiff init
+uv run agentdiff validate
+
+<span class="c"># edit .agentdiff/benchmark.yaml, then:</span>
+uv run agentdiff run --json
+uv run agentdiff show &lt;experiment-id&gt;
+uv run agentdiff report &lt;experiment-id&gt; --format html</pre>
+      </div>
+      <p class="section-lede" style="margin-top:16px">No agent handy? Tour the engine with the deterministic <code>fake</code> adapter:
+      <code>agentdiff compare --agent fake --skill ./skills/review --task "Fix it" --verify "pytest -q" --dry-run</code></p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span>AgentDiff v0.1.0 · Apache-2.0 · Benchmark your coding agents. Measure what actually works.</span>
+    <nav>
+      <a href="https://github.com/aa-blinov/agentdiff">GitHub</a>
+      <a href="https://github.com/aa-blinov/agentdiff/releases">Releases</a>
+      <a href="https://github.com/aa-blinov/agentdiff/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/aa-blinov/agentdiff/blob/main/docs/methodology.md">Methodology</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  // Copy button for quickstart
+  document.querySelectorAll("[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var el = document.getElementById(btn.getAttribute("data-copy"));
+      if (!el) return;
+      var text = el.innerText.replace(/#.*$/gm, "").trim();
+      // strip comment-only lines introduced above
+      text = text.split("\n").filter(function (l) { return l.trim().length && !l.trim().startsWith("#"); }).join("\n");
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = "copied";
+        setTimeout(function () { btn.textContent = "copy"; }, 1500);
+      });
+    });
+  });
+
+  // Scroll reveal
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+  }, { threshold: 0.12 });
+  document.querySelectorAll(".reveal").forEach(function (el) { io.observe(el); });
+
+  // Terminal typing effect (retypes the command once)
+  (function () {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var el = document.getElementById("typed");
+    if (!el) return;
+    var full = el.textContent;
+    el.textContent = "";
+    var i = 0;
+    var timer = setInterval(function () {
+      el.textContent = full.slice(0, ++i);
+      if (i >= full.length) clearInterval(timer);
+    }, 28);
+  })();
+</script>
+</body>
+</html>

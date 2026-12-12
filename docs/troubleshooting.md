@@ -1,0 +1,34 @@
+# Troubleshooting
+
+**`environment variable X is required but not set`**
+Your config references `${X}`. Export it (`$env:X = "..."` in PowerShell) or remove the reference.
+
+**Run status `error` with "agent ... exited with code 1"**
+Open the run's `agent.log` / `metadata.json` `error_message`. Common causes: provider
+rate limit (429 — wait and `agentdiff resume <id>`), auth missing for the selected
+provider (`opencode auth list` / `codex login`), or the CLI rejecting flags. For
+Claude Code, see the `generic` adapter note in adapters.md.
+
+**Run status `error` with "sandbox preparation failed"**
+Setup commands (task or `sandbox.setup`) failed or timed out. This is an invalid run,
+not an agent failure — fix the setup, then `agentdiff resume <id>`.
+
+**Tokens/cost show `unknown`**
+The adapter/provider did not report usage for that run, or no pricing was supplied for
+estimation (`--pricing-file`). AgentDiff never fabricates zeros.
+
+**`docker sandbox execution is not implemented`**
+Intentional: `execution.sandbox: docker` currently refuses instead of pretending.
+Use `sandbox: local` for trusted repositories.
+
+**`unknown_cost_policy=reject` blocks my experiment**
+The adapter does not report cost and no pricing exists for the model. Either supply
+`--pricing-file` or set `unknown_cost_policy: allow` (spend is then tracked only where known).
+
+**Windows: workspace files cannot be deleted**
+Extracted Git objects can be read-only; AgentDiff retries deletion with chmod. If a
+stray lock remains (antivirus), delete the run's `workspace` dir manually — diffs and
+metrics are already persisted.
+
+**Report shows "Insufficient evidence…"**
+Fewer than 3 paired tasks. Add tasks/repeats before claiming an improvement.

@@ -1,0 +1,46 @@
+version: 1
+benchmark:
+  name: humanizer-ru-skill-test
+  description: Does the real humanizer-ru skill improve plain-Russian rewrites?
+
+# Replace the three absolute paths below with your local paths:
+#  1. SKILL_DIR        - directory containing the skill's SKILL.md
+#                        (e.g. ~/.agents/skills/humanizer-ru on the test machine)
+#  2. CHECKER          - absolute path to check_output.py from this example
+execution:
+  sandbox: local
+  repeats: 2
+  parallelism: 1
+  timeout_seconds: 600
+
+variants:
+  baseline:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+
+  candidate:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+    skills:
+      - SKILL_DIR
+    config_files:
+      .agents/skills/humanizer-ru: SKILL_DIR
+
+tasks:
+  - id: rewrite-announcement
+    title: Rewrite a bureaucratic announcement in plain Russian
+    prompt: |
+      Прочитай файл input.txt и перепиши его простым, понятным русским языком.
+      Результат запиши в файл output.txt.
+      Сохрани все факты: даты, числа, адреса, названия и сроки — без изменений и без выдумок.
+      Если в рабочем пространстве есть файлы скиллов с инструкциями (SKILL.md), следуй им.
+    verification:
+      - id: humanizer-check
+        command: python _eval_check.py output.txt
+        required: true
+    eval_files:
+      _eval_check.py: CHECKER
+    timeout_seconds: 600
+
+report:
+  formats: [html, markdown, json]

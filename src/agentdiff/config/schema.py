@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import os
+import random
+import re
+from pathlib import Path
+
+import yaml
+from pydantic import Field, ValidationError
+
+from agentdiff.domain.models import (
+    AgentVariant,
+    PlanEntry,
+    StrictModel,
+    Task,
+)
+
+_ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+
+
+class ConfigError(ValueError):
+    """Invalid configuration, with the offending field named in the message."""
+
+
+def expand_env(text: str, env: dict[str, str] | None = None) -> str:
+    env = os.environ if env is None else env
+
+    def repl(m: re.Match) -> str:
+        name = m.group(1) or m.group(2)
+        if name not in env:
+            raise ConfigError(f"environment variable {name} is required but not set")
+        return env[name]
+
+    return _ENV_RE.sub(repl, text)
+
+
+class BudgetConfig(StrictModel):
+    max_usd: float | None = None
+    max_runs: int | None = None
+    max_tokens: int | None = None
+    max_duration_seconds: float | None = None
+    unknown_cost_policy: str = "allow"  # allow | reject
+
+
+class ExecutionConfig(StrictModel):
+    sandbox: str = "local"  # local | docker
+    repeats: int = Field(default=1, ge=1)
+    parallelism: int = Field(default=1, ge=1)
+    timeout_seconds: int = Field(default=600, gt=0)
+    randomize_order: bool = False
+    budget: BudgetConfig = Field(default_factory=BudgetConfig)
+
+
+class SandboxConfig(StrictModel):
+    image: str | None = None
+    cpus: float | None = None
+    memory: str | None = None
+    network_mode: str = "disabled"  # disabled | unrestricted | restricted
+    setup: list[str] = Field(default_factory=list)
+
+
+class GateConfig(StrictModel):
+    metric: str
+    relative_to: str = "baseline"
+    min_delta_percentage_points: float | None = None
+    max_ratio: float | None = None
+
+
+class EvaluationConfig(StrictModel):
+    gates: list[GateConfig] = Field(default_factory=list)
+
+
+class ReportConfig(StrictModel):
+    formats: list[str] = Field(default_factory=lambda: ["markdown", "json"])
+
+
+class BenchmarkInfo(StrictModel):
+    name: str
+    description: str | None = None
+
+
+class BenchmarkConfig(StrictModel):
+    version: int = 1
+    benchmark: BenchmarkInfo
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
+    sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
+    variants: dict[str, AgentVariant]
+    tasks: list[Task]
+    evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
+    report: ReportConfig = Field(default_factory=ReportConfig)
+
+    def model_post_init(self, __context=None, /) -> None:
+        if self.version != 1:
+            raise ConfigError(f"unsupported config version: {self.version} (expected 1)")
+        if self.execution.sandbox not in ("local", "docker"):
+            raise ConfigError(
+                f"execution.sandbox: unsupported value {self.execution.sandbox!r} (expected 'local' or 'docker')"
+            )
+        if not self.variants:
+            raise ConfigError("variants: at least one variant is required")
+        if not self.tasks:
+            raise ConfigError("tasks: at least one task is required")
+        ids = [t.id for t in self.tasks]
+        if len(set(ids)) != len(ids):
+            raise ConfigError("tasks: duplicate task id")
+        for name, v in self.variants.items():
+            if v.agent not in ("fake", "opencode", "codex", "claude-code", "claude", "generic"):
+                raise ConfigError(f"variants.{name}.agent: unsupported agent {v.agent!r}")
+
+
+def load_config_text(text: str, env: dict[str, str] | None = None) -> BenchmarkConfig:
+    expanded = expand_env(text, env)
+    try:
+        data = yaml.safe_load(expanded)
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"invalid YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError("config: top level must be a mapping")
+    try:
+        return BenchmarkConfig.model_validate(data)
+    except ValidationError as exc:
+        parts = []
+        for err in exc.errors():
+            loc = ".".join(str(p) for p in err["loc"]) or "(root)"
+            parts.append(f"{loc}: {err['msg']}")
+        raise ConfigError("; ".join(parts)) from exc
+    except ConfigError:
+        raise
+
+
+def load_config(source: str | Path, env: dict[str, str] | None = None) -> BenchmarkConfig:
+    path = Path(source)
+    if path.exists() and path.suffix in (".yaml", ".yml"):
+        return load_config_text(path.read_text(encoding="utf-8"), env)
+    return load_config_text(str(source), env)
+
+
+def plan_matrix(cfg: BenchmarkConfig, seed: int | None = None) -> list[PlanEntry]:
+    plan = [
+        PlanEntry(task_id=t.id, variant_name=name, repeat=r)
+        for t in cfg.tasks
+        for name in cfg.variants
+        for r in range(cfg.execution.repeats)
+    ]
+    if cfg.execution.randomize_order:
+        random.Random(seed).shuffle(plan)
+    return plan
