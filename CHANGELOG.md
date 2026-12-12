@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 — 2026-12-13
+
+- Fix `load_config` treating raw YAML text as a filesystem path, which raised
+  `OSError: File name too long` on Linux (found by CI; CLI paths were unaffected).
+
 ## 0.1.0 — 2026-12-13
 
 First working release:

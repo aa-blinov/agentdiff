@@ -2,7 +2,7 @@
 
 **Benchmark your coding agents. Measure what actually works.**
 
-🌐 Website: <https://aa-blinov.github.io/agentdiff/> · 📦 Release: [v0.1.0](https://github.com/aa-blinov/agentdiff/releases/tag/v0.1.0)
+🌐 Website: <https://aa-blinov.github.io/agentdiff/> · 📦 Release: [v0.1.1](https://github.com/aa-blinov/agentdiff/releases/tag/v0.1.1)
 
 AgentDiff is a local, open-source benchmark harness for AI coding agents. It runs the
 *same task* on the *same starting code* under different configurations — a different agent,

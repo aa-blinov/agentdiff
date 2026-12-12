@@ -129,10 +129,19 @@ def load_config_text(text: str, env: dict[str, str] | None = None) -> BenchmarkC
 
 
 def load_config(source: str | Path, env: dict[str, str] | None = None) -> BenchmarkConfig:
-    path = Path(source)
-    if path.exists() and path.suffix in (".yaml", ".yml"):
-        return load_config_text(path.read_text(encoding="utf-8"), env)
-    return load_config_text(str(source), env)
+    # `source` may be a filesystem path or raw YAML text. Statting raw text as a
+    # path raises OSError(ENAMETOOLONG) on Linux for long documents, so only treat
+    # short, newline-free, .yaml/.yml-suffixed strings as candidate paths.
+    text = str(source)
+    if "\n" not in text and len(text) < 4096:
+        path = Path(text)
+        if path.suffix in (".yaml", ".yml"):
+            try:
+                if path.exists():
+                    return load_config_text(path.read_text(encoding="utf-8"), env)
+            except OSError:
+                pass
+    return load_config_text(text, env)
 
 
 def plan_matrix(cfg: BenchmarkConfig, seed: int | None = None) -> list[PlanEntry]:
