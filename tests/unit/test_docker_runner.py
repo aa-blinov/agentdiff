@@ -18,7 +18,9 @@ def test_docker_args_carry_hardening(tmp_path):
     joined = " ".join(args)
     assert "--security-opt no-new-privileges:true" in joined
     assert "--cap-drop=ALL" in joined
-    assert "--user 1000:1000" in joined
+    from agentdiff.sandbox.runner import host_user
+
+    assert f"--user {host_user()}" in joined
     assert "--pids-limit 512" in joined
     assert "--memory 4g" in joined
     assert "--cpus 2" in joined

@@ -73,9 +73,12 @@ def test_environment_is_limited_to_configured_variables(tmp_path):
         tmp_path,
         60,
     )
+    import os
+
+    expected_uid = os.getuid() if hasattr(os, "getuid") else 1000
     assert result.returncode == 0, result.output
     assert "allowed=yes" in result.output
-    assert "user=1000" in result.output
+    assert f"user={expected_uid}" in result.output
     # the host environment is not forwarded: only the configured variable exists
     assert "key=[]" in result.output
 

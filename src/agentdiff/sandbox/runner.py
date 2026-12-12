@@ -30,12 +30,29 @@ def _is_wsl_cli(cli: list[str]) -> bool:
 def to_engine_path(path: Path, cli: list[str] | None = None) -> str:
     """Translate a Windows path for a WSL-hosted engine (C:\\x -> /mnt/c/x)."""
     cli = cli or resolve_docker_cli()
-    resolved = Path(path).resolve()
+    raw = str(path)
+    if _is_wsl_cli(cli):
+        # Handle the drive form before touching the filesystem: resolving
+        # "C:/x" on Linux would prepend the current directory.
+        match = re.match(r"^([A-Za-z]):[\\/](.*)$", raw)
+        if match:
+            rest = match.group(2).replace("\\", "/")
+            return f"/mnt/{match.group(1).lower()}/{rest}"
+    resolved = Path(raw).resolve()
     if _is_wsl_cli(cli) and re.match(r"^[A-Za-z]:", str(resolved)):
         drive = resolved.drive.rstrip(":").lower()
         rest = str(resolved)[2:].replace("\\", "/")
         return f"/mnt/{drive}{rest}"
     return str(resolved)
+
+
+def host_user() -> str:
+    """Run containers as the workspace owner so bind-mounted writes succeed."""
+    getuid = getattr(os, "getuid", None)
+    getgid = getattr(os, "getgid", None)
+    if getuid is not None and getgid is not None:
+        return f"{getuid()}:{getgid()}"
+    return "1000:1000"
 
 
 NETWORK_MODES = {"disabled": "none", "unrestricted": "bridge", "restricted": "internal"}
@@ -119,7 +136,7 @@ class DockerRunner:
         cpus: float | None = None,
         memory: str | None = None,
         env: dict[str, str] | None = None,
-        user: str = "1000:1000",
+        user: str | None = None,
         pids_limit: int = 512,
         cli: list[str] | None = None,
     ) -> None:
@@ -131,7 +148,7 @@ class DockerRunner:
         self.cpus = cpus
         self.memory = memory
         self.env = dict(env or {})
-        self.user = user
+        self.user = user or host_user()
         self.pids_limit = pids_limit
         self.cli = list(cli) if cli else resolve_docker_cli()
 

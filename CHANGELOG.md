@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 — 2026-12-13
+
+- Run containers as the workspace owner (`os.getuid()/getgid()` on POSIX) so
+  bind-mounted writes work on CI runners and multi-user hosts.
+- Fix `to_engine_path` for drive-letter paths when the host is not Windows, found by
+  the Linux CI run.
+
 ## 0.2.0 — 2026-12-13
 
 - Docker sandbox execution: agent, setup and verification commands run in a throwaway
