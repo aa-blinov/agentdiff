@@ -143,7 +143,9 @@ class DockerRunner:
         if not image:
             raise SandboxError("docker sandbox requires sandbox.image")
         self.image = image
-        self.workspace = Path(workspace).resolve()
+        # Keep the raw path: to_engine_path resolves it, and it must see a
+        # drive-letter path before any filesystem access.
+        self.workspace = Path(workspace)
         self.network_mode = network_mode
         self.cpus = cpus
         self.memory = memory

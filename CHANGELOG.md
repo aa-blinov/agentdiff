@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 — 2026-12-13
+
+- Do not resolve the workspace path in `DockerRunner.__init__`; resolution now happens
+  in `to_engine_path`, so drive-letter paths reach the WSL translation intact.
+
 ## 0.2.1 — 2026-12-13
 
 - Run containers as the workspace owner (`os.getuid()/getgid()` on POSIX) so
