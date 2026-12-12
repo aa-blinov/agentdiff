@@ -41,6 +41,11 @@ typography:
     fontSize: "21px"
     fontWeight: 800
     letterSpacing: "-0.02em"
+  micro:
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+    fontSize: "12px"
+    fontWeight: 400
+    letterSpacing: "0"
   lead:
     fontFamily: "Libre Franklin, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif"
     fontSize: "18.5px"
