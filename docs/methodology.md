@@ -13,6 +13,15 @@ Coding agents are nondeterministic; AgentDiff is built to not overclaim.
   counted (`n_invalid`). `failed` (checks failed) and `timeout` are unsuccessful valid runs.
 - **Uncertainty** — per-variant success rates carry a Wilson 95% interval; durations
   report median/mean (p95 once n≥5).
+- **Paired test** — with one valid run per task per variant the delta is tested with
+  the two-sided exact McNemar test on discordant pairs, which is the correct test for
+  paired binary outcomes and does not rely on the chi-square approximation at small n.
+  With repeats, task-level success rates are compared and the delta gets a percentile
+  bootstrap interval resampled over tasks (2000 resamples, fixed seed), so repeats are
+  not counted as independent observations.
+- **Multiple comparisons** — when several tasks or gates are tested, `holm_adjust`
+  applies the Holm-Bonferroni step-down correction. Per-run p-values are reported
+  unadjusted and labelled as such.
 - **Cost honesty** — cost is `reported` (agent-provided), `estimated` (tokens × your
   pricing table), or `unavailable`. Unknown is never zero. Cost-per-success is reported
   alongside total cost; failed runs are not silently dropped from totals.
@@ -62,3 +71,13 @@ parent, passes at the fix commit) in throwaway copies; unvalidated candidates ar
    doi:10.1145/1297105.1297033. — Repeat, warm up, report medians/intervals, never one
    run. Basis for repeats, median/p95 durations, and the setup/agent/evaluation
    wall-clock split.
+6. McNemar, Q. "Note on the Sampling Error of the Difference Between Correlated
+   Proportions or Percentages." Psychometrika 12(2):153–157, 1947.
+   doi:10.1007/BF02295996. — Exact test for paired binary outcomes; used for the
+   single-run paired comparison.
+7. Holm, S. "A Simple Sequentially Rejective Multiple Test Procedure." Scandinavian
+   Journal of Statistics 6(2):65–70, 1979. — Family-wise error control across tasks and
+   gates.
+8. Efron, B. & Tibshirani, R. J. "An Introduction to the Bootstrap." Chapman & Hall,
+   1993. doi:10.1201/9780429246593. — Percentile bootstrap interval for the paired
+   delta when repeats make the exact test inapplicable.

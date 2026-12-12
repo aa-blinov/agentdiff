@@ -52,6 +52,15 @@ def render_markdown(summary: dict) -> str:
         "",
     ]
     paired = summary.get("paired", {})
+    if paired.get("test"):
+        stats_line = f"Paired test: `{paired.get('test')}`"
+        if paired.get("p_value") is not None:
+            stats_line += f", p = {paired['p_value']}"
+        if paired.get("ci95_low_pp") is not None:
+            stats_line += (
+                f", 95% CI [{paired['ci95_low_pp']:+.1f}, {paired['ci95_high_pp']:+.1f}] pp"
+            )
+        lines += [stats_line, ""]
     if paired.get("note"):
         lines += [f"> {paired['note']} (paired tasks: {paired.get('paired_tasks')})", ""]
     lines += [
@@ -137,6 +146,14 @@ def render_html(summary: dict, state_root: Path | None = None, include_diffs: bo
         if paired.get("note")
         else ""
     )
+    stats_html = ""
+    if paired.get("test"):
+        bits = [f"Paired test: {paired['test']}"]
+        if paired.get("p_value") is not None:
+            bits.append(f"p = {paired['p_value']}")
+        if paired.get("ci95_low_pp") is not None:
+            bits.append(f"95% CI [{paired['ci95_low_pp']:+.1f}, {paired['ci95_high_pp']:+.1f}] pp")
+        stats_html = f'<p class="sub">{" · ".join(bits)}</p>'
 
     matrix_head = "".join(f"<th>{_esc(v)}</th>" for v in variants)
     matrix_rows = []
@@ -198,6 +215,7 @@ def render_html(summary: dict, state_root: Path | None = None, include_diffs: bo
 <h1>AgentDiff report</h1>
 <div class="sub">Experiment {_esc(summary.get("experiment_id"))} · {_esc(summary.get("name"))} · runs: {_esc(summary.get("n_runs"))} · baseline: {_esc(baseline)} · candidate: {_esc(candidate)}</div>
 {note_html}
+{stats_html}
 <div class="cards">{"".join(cards)}</div>
 <h3>Task matrix</h3>
 <table><thead><tr><th>Task</th>{matrix_head}</tr></thead><tbody>{"".join(matrix_rows)}</tbody></table>

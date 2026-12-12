@@ -249,17 +249,85 @@ async def test_rerun_creates_new_experiment(repo, tmp_path):
     assert len(store.get_runs(again["experiment_id"])) == 2
 
 
-async def test_docker_sandbox_mode_is_honestly_unsupported(repo, tmp_path):
-    from agentdiff.agents.base import UnsupportedCapabilityError
-
+def test_docker_mode_requires_image(tmp_path):
     cfg_path = tmp_path / "b.yaml"
     cfg_path.write_text(
         CONFIG.replace("VERIFY_CMD", VERIFY).replace("sandbox: local", "sandbox: docker"),
         encoding="utf-8",
     )
+    with pytest.raises(Exception, match="sandbox.image"):
+        load_config(cfg_path)
+
+
+async def test_docker_mode_routes_agent_setup_and_checks_through_runner(
+    repo, tmp_path, monkeypatch
+):
+    """The docker path is wired end to end; the runner itself is exercised in
+    tests/integration/test_docker_sandbox.py against a real daemon."""
+    import sys
+
+    from agentdiff.orchestrator import engine as engine_mod
+
+    calls = {"spawn": [], "shell": []}
+
+    class RecordingRunner:
+        name = "docker"
+
+        def __init__(self, inner):
+            self.inner = inner
+
+        def spawn(self, cmd, cwd, env):
+            calls["spawn"].append(cmd)
+            return self.inner.spawn(cmd, cwd, env)
+
+        def run_shell(self, command, cwd, timeout, env=None):
+            calls["shell"].append(command)
+            return self.inner.run_shell(command, cwd, timeout, env)
+
+    def fake_build(cfg, workspace, variant):
+        from agentdiff.sandbox.runner import LocalRunner
+
+        return RecordingRunner(LocalRunner())
+
+    monkeypatch.setattr(engine_mod, "build_runner", fake_build)
+
+    cfg_path = tmp_path / "b.yaml"
+    script = "import pathlib; pathlib.Path('made.txt').write_text('x')"
+    cfg_path.write_text(
+        f"""version: 1
+benchmark:
+  name: docker-wiring
+execution:
+  sandbox: docker
+  timeout_seconds: 30
+sandbox:
+  image: python:3.12-slim
+  setup:
+    - python -c "print('setup ran')"
+variants:
+  baseline:
+    agent: generic
+    extra:
+      command: {json.dumps([sys.executable, "-c", script])}
+tasks:
+  - id: t
+    title: T
+    prompt: make the file
+    verification:
+      - id: check
+        command: python -c "assert open('made.txt').read() == 'x'"
+        required: true
+""",
+        encoding="utf-8",
+    )
     cfg = load_config(cfg_path)
-    with pytest.raises(UnsupportedCapabilityError, match="docker"):
-        await run_experiment(cfg, repo, state_root=tmp_path / ".agentdiff")
+    result = await run_experiment(cfg, repo, state_root=tmp_path / ".agentdiff")
+    store = Repository(tmp_path / ".agentdiff" / "state.db")
+    run = store.get_runs(result["experiment_id"])[0]
+    assert run["status"] == "succeeded"
+    assert calls["spawn"], "agent command was not routed through the runner"
+    assert any("setup ran" in c for c in calls["shell"])
+    assert any("made.txt" in c for c in calls["shell"])
 
 
 async def test_skill_is_delivered_only_to_candidate_workspace(repo, tmp_path):

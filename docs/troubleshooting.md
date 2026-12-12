@@ -17,9 +17,17 @@ not an agent failure — fix the setup, then `agentdiff resume <id>`.
 The adapter/provider did not report usage for that run, or no pricing was supplied for
 estimation (`--pricing-file`). AgentDiff never fabricates zeros.
 
-**`docker sandbox execution is not implemented`**
-Intentional: `execution.sandbox: docker` currently refuses instead of pretending.
-Use `sandbox: local` for trusted repositories.
+**`docker daemon is not available`**
+Start Docker (or the WSL daemon: `wsl -u root systemctl start docker`) before running a
+docker experiment, or switch to `execution.sandbox: local`.
+
+**Docker runs succeed but `agent.log` is empty**
+Some Windows Docker clients drop container stdout while the daemon runs in WSL. Set
+`AGENTDIFF_DOCKER_CLI="wsl -e docker"`; paths are converted to `/mnt/<drive>/...`
+automatically. `agentdiff doctor` and the integration tests detect this case.
+
+**`sandbox.image: required when execution.sandbox is 'docker'`**
+Provide an image that contains the agent CLI. AgentDiff does not ship one.
 
 **`unknown_cost_policy=reject` blocks my experiment**
 The adapter does not report cost and no pricing exists for the model. Either supply

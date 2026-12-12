@@ -93,6 +93,23 @@
   .lede{color:var(--muted);max-width:70ch;margin:0 0 24px}
   .lede strong{color:var(--ink)}
 
+  /* figure 1 */
+  .figure{margin:0 0 34px}
+  .figure-scroll{overflow-x:auto;border:1.5px solid var(--ink);background:var(--sheet);padding:6px 12px}
+  .figure-scroll:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  .diagram{display:block;width:100%;min-width:1000px;height:auto}
+  .diagram text{font-family:var(--sans);fill:var(--ink)}
+  .diagram .name{font-size:16px;font-weight:600}
+  .diagram .sub{font-size:13.5px;fill:var(--muted)}
+  .diagram .mono{font-family:var(--mono);font-size:12.5px;fill:var(--faint)}
+  .diagram .lane{font-family:var(--mono);font-size:13px;font-weight:600;fill:var(--blue);letter-spacing:.06em}
+  .diagram .box{fill:#fff;stroke:var(--ink);stroke-width:1.5}
+  .diagram .box-blue{fill:#fff;stroke:var(--blue);stroke-width:2}
+  .diagram .link{fill:none;stroke:var(--ink);stroke-width:1.5}
+  .diagram .link-blue{fill:none;stroke:var(--blue);stroke-width:2}
+  .figure figcaption{margin-top:10px;font-size:14px;color:var(--muted);max-width:78ch}
+  .figure figcaption strong{color:var(--ink)}
+
   .steps{display:grid;grid-template-columns:repeat(4,1fr);border-top:1.5px solid var(--ink)}
   .step{padding:18px 18px 4px 0}
   .step + .step{border-left:1px solid var(--hair);padding-left:18px}
@@ -130,7 +147,7 @@
 <header class="masthead">
   <div class="wrap masthead-in">
     <a class="wordmark" href="#">AgentDiff<span class="sq">.</span></a>
-    <span class="ver">v0.1.1 · Apache-2.0 · local-first</span>
+    <span class="ver">v0.2.0 · Apache-2.0 · local-first</span>
     <nav>
       <a href="#method">Method</a>
       <a href="#evidence">Evidence</a>
@@ -177,11 +194,91 @@
     <hr class="sec-rule">
     <h2>One task, two configurations, one verdict</h2>
     <p class="lede">A benchmark is a controlled experiment, and AgentDiff treats it as one: identical starting commit, identical prompt, identical checks; only the configuration varies. The sequence matters, so it is numbered.</p>
+
+    <figure class="figure">
+      <div class="figure-scroll" tabindex="0" role="region" aria-label="Diagram of the run pipeline, scrollable">
+        <svg class="diagram" viewBox="0 0 1080 500" role="img" aria-labelledby="fig1-title fig1-desc">
+          <title id="fig1-title">How an AgentDiff experiment is structured</title>
+          <desc id="fig1-desc">One base commit forks into two isolated workspaces, baseline and candidate. Each runs its agent and captures a diff. Both diffs pass through the same hidden checks, and the result is a paired outcome with a CI gate.</desc>
+
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#101216"/>
+            </marker>
+            <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#1e40d8"/>
+            </marker>
+          </defs>
+
+          <!-- base commit -->
+          <rect class="box" x="16" y="110" width="150" height="110"/>
+          <text class="name" x="32" y="148">base commit</text>
+          <text class="mono" x="32" y="172">HEAD</text>
+          <text class="sub" x="32" y="196">identical for both</text>
+          <text class="mono" x="16" y="96">1 · SOURCE</text>
+
+          <!-- fork -->
+          <path class="link" d="M166 165 H190"/>
+          <path class="link" d="M190 90 V250"/>
+          <path class="link" d="M190 90 H236" marker-end="url(#arrow)"/>
+          <path class="link" d="M190 250 H236" marker-end="url(#arrow)"/>
+
+          <!-- lane A -->
+          <text class="lane" x="240" y="26">2A · BASELINE</text>
+          <rect class="box" x="240" y="40" width="190" height="100"/>
+          <text class="name" x="256" y="76">isolated workspace</text>
+          <text class="sub" x="256" y="98">fresh copy, clean history</text>
+          <path class="link" d="M430 90 H466" marker-end="url(#arrow)"/>
+          <rect class="box" x="470" y="40" width="150" height="100"/>
+          <text class="name" x="486" y="76">agent run</text>
+          <text class="sub" x="486" y="98">no skill</text>
+          <path class="link" d="M620 90 H656" marker-end="url(#arrow)"/>
+          <rect class="box" x="660" y="40" width="130" height="100"/>
+          <text class="name" x="676" y="76">diff</text>
+          <text class="sub" x="676" y="98">captured</text>
+
+          <!-- lane B -->
+          <text class="lane" x="240" y="186">2B · CANDIDATE</text>
+          <rect class="box" x="240" y="200" width="190" height="100"/>
+          <text class="name" x="256" y="236">isolated workspace</text>
+          <text class="sub" x="256" y="258">fresh copy, clean history</text>
+          <path class="link" d="M430 250 H466" marker-end="url(#arrow)"/>
+          <rect class="box" x="470" y="200" width="150" height="100"/>
+          <text class="name" x="486" y="236">agent run</text>
+          <text class="sub" x="486" y="258">+ skill</text>
+          <path class="link" d="M620 250 H656" marker-end="url(#arrow)"/>
+          <rect class="box" x="660" y="200" width="130" height="100"/>
+          <text class="name" x="676" y="236">diff</text>
+          <text class="sub" x="676" y="258">captured</text>
+
+          <!-- merge into shared checks -->
+          <path class="link" d="M790 90 H820"/>
+          <path class="link" d="M790 250 H820"/>
+          <path class="link" d="M820 90 V250"/>
+          <path class="link-blue" d="M820 165 H864" marker-end="url(#arrow-blue)"/>
+          <rect class="box-blue" x="868" y="100" width="196" height="130"/>
+          <text class="name" x="886" y="136">hidden checks</text>
+          <text class="sub" x="886" y="158">your commands run here</text>
+          <text class="sub" x="886" y="178">after the diff is taken</text>
+          <text class="mono" x="868" y="88">3 · VERIFY (SHARED)</text>
+
+          <!-- outcome -->
+          <path class="link-blue" d="M966 230 V330 H650 V356" marker-end="url(#arrow-blue)"/>
+          <text class="mono" x="240" y="348">4 · REPORT</text>
+          <rect class="box" x="240" y="360" width="824" height="120"/>
+          <text class="name" x="260" y="396">paired outcome</text>
+          <text class="sub" x="260" y="418">success delta · tokens · time · cost</text>
+          <text class="sub" x="260" y="438">insufficient-evidence note on small samples · exit code from the quality gate</text>
+        </svg>
+      </div>
+      <figcaption><strong>Figure 1.</strong> Both lanes start from the same commit and differ only in configuration. The checks are shared and run after each diff is captured, so the comparison is paired by task rather than aggregated into a single score.</figcaption>
+    </figure>
+
     <div class="steps">
       <div class="step"><span class="n">1 · Plan</span><h3>Declare the experiment</h3><p>Tasks × variants × repeats in one YAML file. Strict validation, env expansion with explicit errors, budgets checked before anything runs.</p></div>
-      <div class="step"><span class="n">2 · Isolate</span><h3>Fresh workspace per run</h3><p>Base commit materialized without the source <code>.git</code> history, and variant overlays never add a Skill to the baseline. Shared-profile runs can still see globally installed skills; the isolated profile is the clean A/B.</p></div>
+      <div class="step"><span class="n">2 · Isolate</span><h3>Fresh workspace per run</h3><p>Base commit materialized without the source <code>.git</code> history. Variant overlays never add a Skill to the baseline, and Docker mode runs the agent in a non-root container with dropped capabilities and an enforced network policy.</p></div>
       <div class="step"><span class="n">3 · Evaluate</span><h3>Your tests decide</h3><p>Diff captured first, hidden evaluator files overlaid only afterwards, then your commands run. The agent cannot grade its own homework.</p></div>
-      <div class="step"><span class="n">4 · Report</span><h3>Paired delta, with doubt</h3><p>Success delta in percentage points, Wilson intervals, median durations, known-vs-unknown cost coverage, and a CI gate when the delta breaks your threshold.</p></div>
+      <div class="step"><span class="n">4 · Report</span><h3>Paired delta, with doubt</h3><p>Success delta in points, exact McNemar test or bootstrap interval, Wilson bounds, median durations, cost coverage, Holm correction across tests, and a CI gate.</p></div>
     </div>
   </section>
 
@@ -225,6 +322,18 @@
       <li>
         <span><span class="cite">Georges, A., Buytaert, D. &amp; Eeckhout, L. “Statistically Rigorous Java Performance Evaluation.”</span> <span class="venue">ACM SIGPLAN Notices 42(10):57–76, 2007.</span>
         <span class="use">Benchmarking folklore from systems research: warm up, repeat, report medians and intervals, never a single run. AgentDiff applies the same discipline to agent runs: repeats, medians, p95, and wall-clock split into setup/agent/evaluation. <a href="https://buytaert.net/files/oopsla07-georges.pdf">Paper (PDF)</a> <span class="doi">doi:10.1145/1297105.1297033</span></span></span>
+      </li>
+      <li>
+        <span><span class="cite">McNemar, Q. “Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages.”</span> <span class="venue">Psychometrika 12(2):153–157, 1947.</span>
+        <span class="use">The exact test for paired binary outcomes. AgentDiff reports its two-sided p-value on discordant pairs for single-run comparisons instead of applying an unpaired test to paired data. <span class="doi">doi:10.1007/BF02295996</span></span></span>
+      </li>
+      <li>
+        <span><span class="cite">Holm, S. “A Simple Sequentially Rejective Multiple Test Procedure.”</span> <span class="venue">Scandinavian Journal of Statistics 6(2):65–70, 1979.</span>
+        <span class="use">Family-wise error control without assuming independence. Used when several tasks or gates are tested in one experiment. <span class="doi">JSTOR 4615733</span></span></span>
+      </li>
+      <li>
+        <span><span class="cite">Efron, B. &amp; Tibshirani, R. J. “An Introduction to the Bootstrap.”</span> <span class="venue">Chapman &amp; Hall, 1993.</span>
+        <span class="use">Resampling for intervals without a closed form. With repeats, AgentDiff bootstraps over tasks (2000 resamples, fixed seed) so repeats are not miscounted as independent observations. <span class="doi">doi:10.1201/9780429246593</span></span></span>
       </li>
     </ol>
   </section>
@@ -271,7 +380,7 @@
 
 <footer>
   <div class="wrap foot">
-    <span>AgentDiff v0.1.1 · Apache-2.0 · Set in Libre Franklin &amp; JetBrains Mono, self-hosted.</span>
+    <span>AgentDiff v0.2.0 · Apache-2.0 · Set in Libre Franklin &amp; JetBrains Mono, self-hosted.</span>
     <nav>
       <a href="https://github.com/aa-blinov/agentdiff">GitHub</a>
       <a href="https://github.com/aa-blinov/agentdiff/releases">Releases</a>

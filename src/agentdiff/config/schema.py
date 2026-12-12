@@ -51,12 +51,27 @@ class ExecutionConfig(StrictModel):
     budget: BudgetConfig = Field(default_factory=BudgetConfig)
 
 
+class NetworkConfig(StrictModel):
+    mode: str = "disabled"  # disabled | unrestricted | restricted
+
+
 class SandboxConfig(StrictModel):
     image: str | None = None
     cpus: float | None = None
     memory: str | None = None
     network_mode: str = "disabled"  # disabled | unrestricted | restricted
+    network: NetworkConfig = Field(default_factory=NetworkConfig)
     setup: list[str] = Field(default_factory=list)
+
+    def model_post_init(self, __context=None, /) -> None:
+        # Accept both `network: {mode: ...}` (documented form) and `network_mode:`.
+        if self.network.mode != "disabled":
+            self.network_mode = self.network.mode
+        if self.network_mode not in ("disabled", "unrestricted", "restricted"):
+            raise ConfigError(
+                f"sandbox.network.mode: unsupported value {self.network_mode!r} "
+                "(expected disabled, unrestricted or restricted)"
+            )
 
 
 class GateConfig(StrictModel):
@@ -96,6 +111,8 @@ class BenchmarkConfig(StrictModel):
             raise ConfigError(
                 f"execution.sandbox: unsupported value {self.execution.sandbox!r} (expected 'local' or 'docker')"
             )
+        if self.execution.sandbox == "docker" and not self.sandbox.image:
+            raise ConfigError("sandbox.image: required when execution.sandbox is 'docker'")
         if not self.variants:
             raise ConfigError("variants: at least one variant is required")
         if not self.tasks:

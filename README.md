@@ -9,7 +9,7 @@ task on the same starting commit under two configurations, scores both with your
 checks, and reports the difference in success rate, tokens, wall time and cost.
 
 Website: <https://aa-blinov.github.io/agentdiff/>
-Release: [v0.1.1](https://github.com/aa-blinov/agentdiff/releases/tag/v0.1.1)
+Release: [v0.2.0](https://github.com/aa-blinov/agentdiff/releases/tag/v0.2.0)
 
 ## The problem
 
@@ -26,7 +26,8 @@ support.
 
 - Runs your installed coding agents, or any CLI through a command template.
 - Materializes each run from the same commit into a fresh workspace, without the
-  source `.git` history.
+  source `.git` history. Docker mode runs the agent, setup and checks in a hardened
+  throwaway container with a real network policy.
 - Overlays per-variant skills and config files, then captures the result diff before
   hidden evaluation files are applied.
 - Scores runs with your commands, file assertions and diff guards. No LLM judge.
@@ -220,8 +221,13 @@ Details: [docs/configuration.md](docs/configuration.md).
 - Variants are compared paired by task, with the delta expressed in percentage points.
   Below three paired tasks the report prints "Insufficient evidence to establish a
   reliable improvement" instead of a verdict.
+- With one run per task the delta is tested with the exact two-sided McNemar test on
+  discordant pairs. With repeats, task-level rates are compared and the interval is a
+  percentile bootstrap resampled over tasks (2000 resamples, fixed seed). Repeats are
+  never counted as independent pairs.
 - Success rates carry a 95% Wilson interval. Durations report median and mean, with
-  p95 once there are at least five observations.
+  p95 once there are at least five observations. `holm_adjust` provides
+  Holm-Bonferroni control when several tests are reported.
 - Cost is `reported`, `estimated` from your price table, or `unavailable`. Unknown is
   never treated as zero, and coverage counts are shown.
 - No composite score is produced by default.
@@ -229,8 +235,33 @@ Details: [docs/configuration.md](docs/configuration.md).
 References behind these choices: SWE-bench (arXiv:2310.06770), HumanEval
 (arXiv:2107.03374), Wilson (JASA 1927, doi:10.1080/01621459.1927.10502953),
 Dietterich (Neural Computation 1998, doi:10.1162/089976698300017197), Georges et al.
-(SIGPLAN Notices 2007, doi:10.1145/1297105.1297033). Full text in
+(SIGPLAN Notices 2007, doi:10.1145/1297105.1297033), McNemar (Psychometrika 1947,
+doi:10.1007/BF02295996), Holm (Scandinavian Journal of Statistics 1979), Efron and
+Tibshirani (An Introduction to the Bootstrap, 1993). Full text in
 [docs/methodology.md](docs/methodology.md).
+
+## Docker sandbox
+
+```yaml
+execution:
+  sandbox: docker
+sandbox:
+  image: ghcr.io/you/agent-image:latest
+  memory: 4g
+  cpus: 2
+  network:
+    mode: restricted
+```
+
+Each run gets its own container: non-root, all capabilities dropped,
+`no-new-privileges`, no Docker socket, PID/memory/CPU limits, only the workspace
+mounted, and only variables listed in `variant.env`. The network policy is enforced:
+`disabled` uses Docker's `none` network, `unrestricted` the bridge, `restricted` an
+internal network with no outbound route. The image must contain the agent CLI.
+
+On hosts where the Docker client loses container stdout (a WSL-hosted daemon on
+Windows), set `AGENTDIFF_DOCKER_CLI="wsl -e docker"`; mount paths are translated to
+`/mnt/<drive>/...` automatically.
 
 ## Reports and CI
 
@@ -264,8 +295,10 @@ Details: [docs/security.md](docs/security.md) and [SECURITY.md](SECURITY.md).
 
 ## Limitations
 
-- Docker sandbox execution is unfinished. Local mode has no network isolation and no
-  `restricted` network policy; the request is refused rather than faked.
+- Docker mode requires an image with the agent installed and does not isolate the
+  provider's network traffic beyond the chosen policy; `restricted` blocks outbound
+  access, including the model API.
+- Local mode has no network isolation and is not a security boundary.
 - Claude Code headless support is unverified.
 - A strict money cap cannot be guaranteed when the provider reports cost late or not
   at all.

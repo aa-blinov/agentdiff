@@ -36,6 +36,11 @@ typography:
     fontSize: "15px"
     fontWeight: 800
     letterSpacing: "0.01em"
+  wordmark:
+    fontFamily: "Libre Franklin, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif"
+    fontSize: "21px"
+    fontWeight: 800
+    letterSpacing: "-0.02em"
   lead:
     fontFamily: "Libre Franklin, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif"
     fontSize: "18.5px"

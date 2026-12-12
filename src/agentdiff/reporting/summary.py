@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agentdiff.metrics.stats import INVALID_STATUSES, paired_success_delta, summarize_variant
+from agentdiff.metrics.stats import INVALID_STATUSES, summarise_pairing, summarize_variant
 from agentdiff.orchestrator.engine import experiment_dir, load_manifest
 from agentdiff.storage.repository import Repository
 
@@ -49,7 +49,8 @@ def build_summary(state_root: Path, exp_id: str) -> dict:
             out.setdefault(r["task_id"], []).append(r.get("status") == "succeeded")
         return out
 
-    paired = paired_success_delta(success_lists(baseline), success_lists(candidate))
+    paired = summarise_pairing(success_lists(baseline), success_lists(candidate))
+    paired["delta_success_rate_pp"] = paired.get("delta_pp")
 
     task_matrix: dict[str, dict[str, list[str]]] = {}
     for run in runs:

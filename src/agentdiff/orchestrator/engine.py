@@ -108,27 +108,42 @@ def _base_commit_sha(source: Path, ref: str) -> str | None:
         return None
 
 
+def build_runner(cfg: BenchmarkConfig, workspace: Path, variant) -> object | None:
+    """Return a DockerRunner for docker sandboxes, None for local execution."""
+    if cfg.execution.sandbox != "docker":
+        return None
+    from agentdiff.sandbox.runner import DockerRunner
+
+    return DockerRunner(
+        image=cfg.sandbox.image or "",
+        workspace=workspace,
+        network_mode=cfg.sandbox.network_mode,
+        cpus=cfg.sandbox.cpus,
+        memory=cfg.sandbox.memory,
+        env=dict(variant.env or {}),
+    )
+
+
 def _run_setup_commands(
-    workspace: Path, commands: list[str], timeout: int
+    workspace: Path,
+    commands: list[str],
+    timeout: int,
+    runner=None,
+    env: dict[str, str] | None = None,
 ) -> tuple[float, str | None]:
+    from agentdiff.sandbox.runner import LocalRunner
+
     started = time.time()
+    runner = runner or LocalRunner()
     for cmd in commands:
-        try:
-            proc = subprocess.run(
-                cmd,
-                shell=True,
-                cwd=str(workspace),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-            )
-        except subprocess.TimeoutExpired:
+        result = runner.run_shell(cmd, workspace, timeout, env)
+        if result.timed_out:
             return round(time.time() - started, 3), f"setup command timed out: {cmd}"
-        if proc.returncode != 0:
-            tail = ((proc.stdout or "") + (proc.stderr or ""))[-1000:]
-            return round(time.time() - started, 3), f"setup command failed ({cmd}): {tail}"
+        if result.returncode != 0:
+            return (
+                round(time.time() - started, 3),
+                f"setup command failed ({cmd}): {result.output[-1000:]}",
+            )
     return round(time.time() - started, 3), None
 
 
@@ -208,11 +223,19 @@ def _execute_one(
             )
         )
         # --- sandbox preparation (failure here is NOT the agent's fault) ---
+        runner = None
         try:
             workspace_info = prepare_workspace(source, workspace, base_commit=task.base_commit)
+            runner = build_runner(cfg, workspace, variant)
             setup_cmds = list(task.setup_commands) + list(cfg.sandbox.setup)
             if setup_cmds:
-                setup_seconds, setup_err = _run_setup_commands(workspace, setup_cmds, timeout)
+                setup_seconds, setup_err = _run_setup_commands(
+                    workspace,
+                    setup_cmds,
+                    timeout,
+                    runner,
+                    None if runner is not None else dict(variant.env or {}),
+                )
                 if setup_err:
                     raise RuntimeError(f"sandbox preparation failed: {setup_err}")
             # variant config files / skills overlaid before the agent runs
@@ -263,6 +286,7 @@ def _execute_one(
             timeout_seconds=timeout,
             project_root=source,
             env_extra=dict(variant.env or {}),
+            runner=runner,
         )
         prepared = None
         agent_error: Exception | None = None
@@ -303,7 +327,12 @@ def _execute_one(
                     overlay_files(
                         workspace, {d: str(_resolve(source, s)) for d, s in task.eval_files.items()}
                     )
-                checks = evaluate_workspace(workspace, task.verification)  # type: ignore[arg-type]
+                checks = evaluate_workspace(  # type: ignore[arg-type]
+                    workspace,
+                    task.verification,
+                    env=None if runner is not None else dict(variant.env or {}),
+                    runner=runner,
+                )
             except Exception as exc:
                 error_message = redact(f"evaluation failure: {exc}")
                 evaluation_failed = True
@@ -614,12 +643,6 @@ async def run_experiment(
     plan = _manifest_plan or plan_matrix(cfg)
     entries = _entries if _entries is not None else [(p, i) for i, p in enumerate(plan)]
 
-    if cfg.execution.sandbox == "docker":
-        raise UnsupportedCapabilityError(
-            "docker sandbox execution is not implemented in this build; "
-            "use execution.sandbox: local (the docker command runner in sandbox.docker "
-            "is available for trusted commands)"
-        )
     capabilities: dict = {}
     for name, variant in cfg.variants.items():
         adapter = get_adapter(variant.agent)

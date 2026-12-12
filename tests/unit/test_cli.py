@@ -95,7 +95,7 @@ def test_help_and_version():
         assert cmd in r.output
     r2 = runner.invoke(app, ["--version"])
     assert r2.exit_code == 0
-    assert "0.1.1" in r2.output
+    assert "0.2.0" in r2.output
 
 
 def test_schema_command():

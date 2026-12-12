@@ -43,6 +43,7 @@ class RunContext:
     timeout_seconds: int = 600
     project_root: Path | None = None
     env_extra: dict[str, str] = field(default_factory=dict)
+    runner: object | None = None  # LocalRunner or DockerRunner
 
 
 @dataclass
@@ -271,25 +272,17 @@ class BaseCliAdapter:
         cmd = prepared.command or self.build_command(context, prepared)
         prepared.command = cmd
         binary = cmd[0]
-        if shutil.which(binary) is None and not Path(binary).exists():
+        from agentdiff.sandbox.runner import LocalRunner
+
+        if context.runner is None and shutil.which(binary) is None and not Path(binary).exists():
             raise AgentNotInstalledError(f"agent binary not found: {binary}")
-        import os
         import queue
         import threading
 
-        env = {**os.environ, **context.env_extra}
+        runner = context.runner or LocalRunner()
+        env_for_runner = context.env_extra if getattr(runner, "name", "") == "local" else {}
         started = time.time()
-        proc = subprocess.Popen(
-            cmd,
-            cwd=str(context.workspace),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            env=env,
-        )
+        proc = runner.spawn(cmd, context.workspace, env_for_runner)
         lines_q: queue.Queue[str | None] = queue.Queue()
 
         def reader() -> None:

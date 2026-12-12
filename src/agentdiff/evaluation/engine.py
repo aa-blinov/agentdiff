@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import subprocess
 import time
 from pathlib import Path
@@ -15,49 +14,21 @@ def _tail(text: str) -> str:
     return text[-_TAIL:] if len(text) > _TAIL else text
 
 
-def _run_command_check(ws: Path, check, env: dict | None) -> CheckResult:
+def _run_command_check(ws: Path, check, env: dict | None, runner=None) -> CheckResult:
+    from agentdiff.sandbox.runner import LocalRunner
+
     started = time.time()
-    merged_env = {**os.environ, **(env or {})}
-    try:
-        proc = subprocess.run(
-            check.command,
-            shell=True,
-            cwd=str(ws),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=check.timeout_seconds or 600,
-            env=merged_env,
-        )
-        return CheckResult(
-            id=check.id,
-            kind="command",
-            passed=proc.returncode == 0,
-            required=check.required,
-            exit_code=proc.returncode,
-            output_tail=_tail((proc.stdout or "") + (proc.stderr or "")),
-            duration_seconds=round(time.time() - started, 3),
-        )
-    except subprocess.TimeoutExpired as exc:
-        out = ""
-        if exc.stdout:
-            out += (
-                exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else exc.stdout
-            )
-        if exc.stderr:
-            out += (
-                exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else exc.stderr
-            )
-        return CheckResult(
-            id=check.id,
-            kind="command",
-            passed=False,
-            required=check.required,
-            exit_code=None,
-            output_tail=_tail(f"timeout after {check.timeout_seconds or 600}s\n{out}"),
-            duration_seconds=round(time.time() - started, 3),
-        )
+    runner = runner or LocalRunner()
+    result = runner.run_shell(check.command, ws, check.timeout_seconds or 600, env)
+    return CheckResult(
+        id=check.id,
+        kind="command",
+        passed=(not result.timed_out) and result.returncode == 0,
+        required=check.required,
+        exit_code=None if result.timed_out else result.returncode,
+        output_tail=_tail(result.output),
+        duration_seconds=round(time.time() - started, 3),
+    )
 
 
 def _run_file_check(ws: Path, check) -> CheckResult:
@@ -123,7 +94,10 @@ def _run_git_diff_check(ws: Path, check) -> CheckResult:
 
 
 def evaluate_workspace(
-    workspace: Path, checks: list[Check], env: dict | None = None
+    workspace: Path,
+    checks: list[Check],
+    env: dict | None = None,
+    runner=None,
 ) -> list[CheckResult]:
     """Run objective checks. Commands come from the user's own config (trusted input,
     executed inside the run workspace); agent output is never trusted as a check result."""
@@ -132,7 +106,7 @@ def evaluate_workspace(
     for check in checks:
         kind = getattr(check, "kind", None)
         if kind == "command":
-            results.append(_run_command_check(ws, check, env))
+            results.append(_run_command_check(ws, check, env, runner))
         elif kind == "file":
             results.append(_run_file_check(ws, check))
         elif kind == "git_diff":

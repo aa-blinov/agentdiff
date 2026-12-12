@@ -32,13 +32,16 @@ AgentDiff executes arbitrary agent-generated code by design. Protect against:
 - **Local sandbox is not a security boundary.** The agent process runs with your user
   rights and environment (it needs them for its own auth). Use it only for repositories
   and tasks you trust.
-- **Docker**: `agentdiff.sandbox.docker.run_command_in_docker` runs trusted commands in
-  a throwaway container (non-root, `--cap-drop=ALL`, `no-new-privileges`, network
-  none/bridge, no Docker socket). Full Docker *agent execution* is not yet wired into
-  the orchestrator; selecting it fails loudly. Docker is defense-in-depth, not proof
-  against malicious code.
-- **Network**: local mode cannot restrict networking. `restricted` is refused in the
-  Docker runner rather than faked.
+- **Docker (`execution.sandbox: docker`)**: the agent, setup commands and checks run in
+  a throwaway container per run: non-root user, all capabilities dropped,
+  `no-new-privileges`, no privileged mode, no Docker socket, PID/memory/CPU limits, only
+  the run workspace mounted, and only `variant.env` variables passed through. The image
+  must provide the agent CLI; build your own rather than using a general-purpose image.
+  Docker is defense-in-depth, not proof against malicious code.
+- **Network**: local mode has no network isolation. In Docker mode the policy is
+  enforced: `disabled` = Docker `none`, `unrestricted` = bridge, `restricted` = an
+  internal Docker network with no outbound route. Agents that call provider APIs need
+  `unrestricted` or an in-network proxy.
 
 ## Privacy defaults
 

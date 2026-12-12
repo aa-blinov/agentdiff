@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 — 2026-12-13
+
+- Docker sandbox execution: agent, setup and verification commands run in a throwaway
+  container per run (non-root, all capabilities dropped, no-new-privileges, no Docker
+  socket, PID/memory/CPU limits, workspace-only mount, explicit environment allowlist).
+  Network policy is enforced: `none`, `bridge`, or an internal network for `restricted`.
+- `AGENTDIFF_DOCKER_CLI` for hosts whose Docker client drops container stdout (WSL
+  daemon on Windows), with automatic `/mnt/<drive>` path translation.
+- Paired statistics: exact McNemar test for single-run comparisons, percentile
+  bootstrap over tasks for repeated runs, Holm-Bonferroni adjustment, risk difference.
+- Real Docker integration tests (skipped without a daemon) covering mount isolation,
+  environment allowlist, disabled networking and a full experiment inside a container.
+- README, docs and site updated with the Docker model and the new references.
+
 ## Unreleased
 
 - Redesign the GitHub Pages site as a specification sheet: results table as proof in

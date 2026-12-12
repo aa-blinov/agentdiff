@@ -11,7 +11,7 @@ benchmark:
   name: python-backend-benchmark
 
 execution:
-  sandbox: local          # local | docker (docker execution not yet wired; fails loudly)
+  sandbox: docker         # local | docker
   repeats: 3
   parallelism: 2
   timeout_seconds: 600
@@ -65,6 +65,41 @@ Verification check kinds: `command` (shell command, exit code), `file`
 Pricing for cost estimation is supplied at runtime (`--pricing-file`, JSON or YAML:
 `{"model-id": {"input_per_mtok": 2.0, "output_per_mtok": 4.0}}`). Reported cost from the
 agent wins over estimates; unknown cost stays unknown (never zero).
+
+## Docker sandbox
+
+```yaml
+execution:
+  sandbox: docker
+sandbox:
+  image: ghcr.io/you/agent-image:latest   # must contain the agent CLI
+  memory: 4g
+  cpus: 2
+  network:
+    mode: restricted                      # disabled | unrestricted | restricted
+variants:
+  baseline:
+    agent: opencode
+    model: openrouter/vendor/model:free
+    env:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+```
+
+The agent command, setup commands and verification commands all run inside the same
+throwaway container for a run. Every run gets: no privileged mode, no Docker socket,
+all Linux capabilities dropped, `no-new-privileges`, a non-root user, PID/memory/CPU
+limits, only the workspace mounted, and only the variables listed under
+`variant.env`. The image has to provide the agent binary and its runtime; credentials
+arrive through that explicit environment allowlist.
+
+`network.mode` is enforced, not declared: `disabled` uses Docker's `none` network,
+`unrestricted` uses the default bridge, and `restricted` uses an internal Docker
+network (`agentdiff-restricted`) that has no outbound route. An agent that calls a
+provider API therefore needs `unrestricted` or a proxy inside the network.
+
+On some Windows hosts the Docker client loses container stdout while the daemon runs
+in WSL. Set `AGENTDIFF_DOCKER_CLI="wsl -e docker"` to use the WSL client; paths are
+translated to `/mnt/<drive>/...` automatically.
 
 ## CLI quick comparisons
 

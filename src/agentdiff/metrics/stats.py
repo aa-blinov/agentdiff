@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import random
 import statistics
 
 from agentdiff.domain.models import RunStatus
@@ -65,6 +66,145 @@ def summarize_variant(runs: list[dict]) -> dict:
             round(sum(known_costs) / len(successes), 6) if known_costs and successes else None
         ),
     }
+
+
+def _binom_pmf(n: int, k: int) -> float:
+    return math.comb(n, k) / 2**n
+
+
+def mcnemar_exact(discordant_candidate_only: int, discordant_baseline_only: int) -> float:
+    """Two-sided exact McNemar test for paired binary outcomes (Dietterich 1998).
+
+    Uses the exact binomial rather than the chi-square approximation, which is
+    unreliable for the small paired samples this harness actually sees.
+    """
+    n = discordant_candidate_only + discordant_baseline_only
+    if n == 0:
+        return 1.0
+    k = min(discordant_candidate_only, discordant_baseline_only)
+    p = 2.0 * sum(_binom_pmf(n, i) for i in range(k + 1))
+    return min(1.0, p)
+
+
+def paired_bootstrap_ci(
+    baseline: dict[str, list[bool]],
+    candidate: dict[str, list[bool]],
+    n_resamples: int = 2000,
+    seed: int = 0,
+    level: float = 0.95,
+) -> tuple[float, float, float] | None:
+    """Percentile bootstrap CI for the paired success-rate delta, in points.
+
+    Resampling is over tasks, so the interval reflects task-to-task variation
+    rather than pretending runs are independent (Efron & Tibshirani 1993).
+    """
+    common = sorted(set(baseline) & set(candidate))
+    if not common:
+        return None
+    deltas = []
+    for task in common:
+        b = sum(baseline[task]) / len(baseline[task]) if baseline[task] else 0.0
+        c = sum(candidate[task]) / len(candidate[task]) if candidate[task] else 0.0
+        deltas.append((c - b) * 100.0)
+    rng = random.Random(seed)
+    means = []
+    for _ in range(n_resamples):
+        sample = [deltas[rng.randrange(len(deltas))] for _ in deltas]
+        means.append(sum(sample) / len(sample))
+    means.sort()
+    alpha = (1.0 - level) / 2.0
+    lo = means[int(alpha * len(means))]
+    hi = means[min(len(means) - 1, int((1.0 - alpha) * len(means)))]
+    mid = sum(deltas) / len(deltas)
+    return (round(lo, 4), round(hi, 4), round(mid, 4))
+
+
+def holm_adjust(p_values: list[float]) -> list[float]:
+    """Holm-Bonferroni step-down correction, preserving the input order."""
+    m = len(p_values)
+    if m == 0:
+        return []
+    order = sorted(range(m), key=lambda i: p_values[i])
+    adjusted = [0.0] * m
+    running = 0.0
+    for rank, idx in enumerate(order):
+        value = min(1.0, p_values[idx] * (m - rank))
+        running = max(running, value)
+        adjusted[idx] = running
+    return adjusted
+
+
+def risk_difference(
+    candidate_successes: int, candidate_n: int, baseline_successes: int, baseline_n: int
+) -> float | None:
+    if candidate_n == 0 or baseline_n == 0:
+        return None
+    return round(candidate_successes / candidate_n - baseline_successes / baseline_n, 6)
+
+
+def summarise_pairing(
+    baseline: dict[str, list[bool]],
+    candidate: dict[str, list[bool]],
+    n_resamples: int = 2000,
+    seed: int = 0,
+) -> dict:
+    """Paired analysis with the test appropriate to the design.
+
+    One valid run per task per variant allows the exact McNemar test on discordant
+    pairs. With repeats, task success rates are compared and the delta gets a
+    bootstrap interval; pooling repeats as independent pairs would overstate n.
+    """
+    common = sorted(set(baseline) & set(candidate))
+    single_run = bool(common) and all(
+        len(baseline[t]) == 1 and len(candidate[t]) == 1 for t in common
+    )
+    out: dict = {
+        "paired_tasks": len(common),
+        "n_runs_paired": sum(len(baseline[t]) for t in common),
+        "test": None,
+        "p_value": None,
+        "delta_pp": None,
+        "ci95_low_pp": None,
+        "ci95_high_pp": None,
+        "discordant_candidate_only": None,
+        "discordant_baseline_only": None,
+        "risk_difference": None,
+        "sufficient": len(common) >= MIN_PAIRED_TASKS,
+        "note": "",
+    }
+    if not common:
+        out["note"] = "Insufficient evidence to establish a reliable improvement."
+        return out
+
+    b = sum(1 for t in common if not baseline[t][0] and candidate[t][0]) if single_run else None
+    c = sum(1 for t in common if baseline[t][0] and not candidate[t][0]) if single_run else None
+    if single_run:
+        out["test"] = "mcnemar_exact"
+        out["discordant_candidate_only"] = b
+        out["discordant_baseline_only"] = c
+        out["p_value"] = round(mcnemar_exact(b or 0, c or 0), 6)
+        deltas = [
+            ((1.0 if candidate[t][0] else 0.0) - (1.0 if baseline[t][0] else 0.0)) * 100.0
+            for t in common
+        ]
+        out["delta_pp"] = round(sum(deltas) / len(deltas), 4)
+        ci = paired_bootstrap_ci(baseline, candidate, n_resamples=n_resamples, seed=seed)
+        if ci:
+            out["ci95_low_pp"], out["ci95_high_pp"], _ = ci
+    else:
+        out["test"] = "paired_bootstrap"
+        ci = paired_bootstrap_ci(baseline, candidate, n_resamples=n_resamples, seed=seed)
+        if ci:
+            out["ci95_low_pp"], out["ci95_high_pp"], out["delta_pp"] = ci
+
+    base_succ = sum(sum(1 for v in baseline[t] if v) for t in common)
+    base_n = sum(len(baseline[t]) for t in common)
+    cand_succ = sum(sum(1 for v in candidate[t] if v) for t in common)
+    cand_n = sum(len(candidate[t]) for t in common)
+    out["risk_difference"] = risk_difference(cand_succ, cand_n, base_succ, base_n)
+    if not out["sufficient"]:
+        out["note"] = "Insufficient evidence to establish a reliable improvement."
+    return out
 
 
 def paired_success_delta(baseline: dict[str, list[bool]], candidate: dict[str, list[bool]]) -> dict:
