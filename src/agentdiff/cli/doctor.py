@@ -6,7 +6,7 @@ from pathlib import Path
 
 from agentdiff.agents.base import get_adapter
 from agentdiff.config.schema import ConfigError, load_config
-from agentdiff.sandbox.docker import docker_available
+from agentdiff.sandbox.runner import docker_available
 from agentdiff.security.redact import redact
 
 

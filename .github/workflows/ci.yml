@@ -19,5 +19,7 @@ jobs:
         run: uv sync --extra dev
       - name: Lint
         run: uv run ruff check src tests
+      - name: Typecheck
+        run: uv run mypy src/agentdiff
       - name: Test
-        run: uv run pytest -q
+        run: uv run pytest -q --cov=src/agentdiff --cov-report=term --cov-fail-under=80

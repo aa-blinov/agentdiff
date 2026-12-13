@@ -17,7 +17,13 @@ def wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, flo
     denom = 1 + z * z / n
     center = (p + z * z / (2 * n)) / denom
     half = (z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / denom
-    return (max(0.0, center - half), min(1.0, center + half))
+    lo = max(0.0, center - half)
+    hi = min(1.0, center + half)
+    if successes == 0:
+        lo = 0.0  # avoid a positive float residue above the true 0 bound
+    if successes == n:
+        hi = 1.0
+    return (lo, hi)
 
 
 def _median(values: list[float]) -> float | None:

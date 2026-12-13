@@ -6,6 +6,10 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from agentdiff.sandbox.runner import DockerRunner, LocalRunner
 
 from pydantic import BaseModel, Field
 
@@ -43,7 +47,7 @@ class RunContext:
     timeout_seconds: int = 600
     project_root: Path | None = None
     env_extra: dict[str, str] = field(default_factory=dict)
-    runner: object | None = None  # LocalRunner or DockerRunner
+    runner: LocalRunner | DockerRunner | None = None
 
 
 @dataclass
@@ -177,7 +181,7 @@ def events_from_obj(obj, source: str) -> list[AgentEvent]:
         return [AgentEvent(event_type="raw", source=source, payload={"value": str(obj)[:500]})]
     usage = _find_usage(obj)
     if usage is not None:
-        payload = {
+        payload: dict[str, Any] = {
             k: int(v) for k, v in usage.items() if k in _TOKEN_KEYS and isinstance(v, (int, float))
         }
         # cache sub-dict shape: {"cache": {"read": N, "write": N}}

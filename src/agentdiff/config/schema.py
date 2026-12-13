@@ -23,13 +23,13 @@ class ConfigError(ValueError):
 
 
 def expand_env(text: str, env: dict[str, str] | None = None) -> str:
-    env = os.environ if env is None else env
+    environ: dict[str, str] = dict(os.environ) if env is None else env
 
     def repl(m: re.Match) -> str:
         name = m.group(1) or m.group(2)
-        if name not in env:
+        if name not in environ:
             raise ConfigError(f"environment variable {name} is required but not set")
-        return env[name]
+        return environ[name]
 
     return _ENV_RE.sub(repl, text)
 

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0 — 2026-12-13
+
+Production-readiness release. No breaking API changes since 0.3.0; the work is
+verification depth and release infrastructure.
+
+- Type checking: mypy clean over the whole `src/agentdiff` tree (43 files), enforced
+  in CI. Fixed in the process: `expand_env` typing, runner typing in `RunContext`,
+  a float/int payload mix in event conversion, and cost typing in the orchestrator.
+- Coverage gate: CI runs the suite with coverage and fails below 80%
+  (measured 85% at introduction).
+- Property-based statistics tests (Hypothesis): McNemar symmetry/bounds, Wilson
+  containment, Holm monotonicity, bootstrap invariants, token aggregation and cost
+  linearity. Found and fixed a floating-point residue in the Wilson lower bound
+  at zero successes.
+- Removed the superseded pre-runner Docker helper module; `doctor` now uses the
+  single runner implementation.
+- Fixed tree removal on Python 3.11/Windows (read-only git objects).
+- `publish.yml`: PyPI trusted-publishing workflow (OIDC). One-time setup is
+  documented in the workflow header; publishing itself is manual.
+- Site: third recorded experiment (clean Docker harness, provisioned profile) added
+  to the evidence table.
+
 ## 0.3.0 — 2026-12-13
 
 - Docker is now the default sandbox; local mode is an explicit trusted-only opt-in

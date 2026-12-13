@@ -6,7 +6,9 @@ _METRIC_ALIASES = {
 }
 
 
-def _metric_value(summary: dict, variant: str, metric: str):
+def _metric_value(summary: dict, variant: str | None, metric: str):
+    if variant is None:
+        return None
     key = _METRIC_ALIASES.get(metric, metric)
     v = summary.get("variants", {}).get(variant, {})
     return v.get(key)

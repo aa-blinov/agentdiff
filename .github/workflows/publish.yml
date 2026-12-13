@@ -1,0 +1,39 @@
+name: Publish to PyPI
+
+# Trusted publishing (OIDC, no stored tokens). One-time setup on pypi.org:
+#   project "agentdiff" -> Publishing -> add a GitHub publisher:
+#   owner aa-blinov, repository agentdiff, workflow publish.yml, environment pypi
+# Then create the `pypi` environment in this repository (Settings -> Environments)
+# and run this workflow manually with a version tag checked out.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - name: Build distributions
+        run: uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

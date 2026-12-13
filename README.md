@@ -9,7 +9,7 @@ task on the same starting commit under two configurations, scores both with your
 checks, and reports the difference in success rate, tokens, wall time and cost.
 
 Website: <https://aa-blinov.github.io/agentdiff/>
-Release: [v0.3.0](https://github.com/aa-blinov/agentdiff/releases/tag/v0.3.0)
+Release: [v1.0.0](https://github.com/aa-blinov/agentdiff/releases/tag/v1.0.0)
 
 ## The problem
 

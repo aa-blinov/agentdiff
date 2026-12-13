@@ -8,6 +8,7 @@ import subprocess
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from agentdiff import __version__
 from agentdiff.agents.base import (
@@ -33,6 +34,9 @@ from agentdiff.orchestrator.budget import BudgetTracker
 from agentdiff.sandbox.local import capture_diff, overlay_files, prepare_workspace, remove_tree
 from agentdiff.security.redact import redact, redact_obj
 from agentdiff.storage.repository import Repository, utc_now
+
+if TYPE_CHECKING:
+    from agentdiff.sandbox.runner import DockerRunner, LocalRunner
 
 TERMINAL_STATUSES = {
     RunStatus.SUCCEEDED.value,
@@ -113,7 +117,7 @@ def build_runner(
     workspace: Path,
     variant,
     profile_dir: Path | None = None,
-) -> object | None:
+) -> LocalRunner | DockerRunner | None:
     """Return a DockerRunner for docker sandboxes, None for local execution."""
     if cfg.execution.sandbox != "docker":
         return None
@@ -494,8 +498,8 @@ def _finish(
     tokens_dict["total"] = usage.total
     has_tokens = bool(usages)
     reported = reported_cost_usd(events)
+    cost: float | None = reported
     if reported is not None:
-        cost = reported
         cost_source = "reported"
     else:
         cost = estimate_cost_usd(usage, variant.model, prices) if has_tokens else None

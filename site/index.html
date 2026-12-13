@@ -161,7 +161,7 @@
 <header class="masthead">
   <div class="wrap masthead-in">
     <a class="wordmark" href="#">AgentDiff<span class="sq">.</span></a>
-    <span class="ver">v0.3.0 · Apache-2.0 · local-first</span>
+    <span class="ver">v1.0.0 · Apache-2.0 · local-first</span>
     <nav>
       <a href="#method">Method</a>
       <a href="#evidence">Evidence</a>
@@ -306,10 +306,11 @@
       <tbody>
         <tr><td>Shared profile</td><td>2/2 succeeded<br>154K / 204K tokens · 34–36 s</td><td>2/2 succeeded<br>531K / 583K tokens · 248–307 s</td><td class="num">26 / 92–99</td></tr>
         <tr><td>Isolated profile</td><td>2/2 succeeded<br>467K tokens total · 127 s median</td><td>1/2, one timeout<br>533K tokens total · 361 s median</td><td class="num">26 / 92–96</td></tr>
+        <tr><td>Docker, clean image<br><span style="color:var(--faint)">caveman skill, chat task</span></td><td>2/2 succeeded<br>chat 404 / 381 words · 41 s median</td><td>2/2 succeeded, skill provisioned in profile<br>chat 341 / 357 words · output tokens 2.7K / 3.7K vs 6.1K / 5.9K</td><td class="num">n/a</td></tr>
       </tbody>
     </table>
     </div>
-    <p class="lede" style="margin-top:18px">Read it plainly: the model already rewrites cleanly without the skill, so the measured effect of the skill on this task is mostly cost: two to eight times the wall time depending on the run. The first experiment also exposed a leak worth knowing about: the local sandbox shares your home directory, so a globally installed skill can reach the “baseline”. The isolated rerun (empty <code>USERPROFILE</code>) is the clean A/B. AgentDiff ships the numbers either way, including the timeout.</p>
+    <p class="lede" style="margin-top:18px">Read it plainly: the model already rewrites cleanly without the skill, so the measured effect of the skill on this task is mostly cost: two to eight times the wall time depending on the run. The first experiment also exposed a leak worth knowing about: the local sandbox shares your home directory, so a globally installed skill can reach the “baseline”. The isolated rerun (empty <code>USERPROFILE</code>) is the clean A/B. AgentDiff ships the numbers either way, including the timeout. The third row is the same discipline in Docker: clean pinned harness image, per-run provisioned profile, credentials from the host only through the environment allowlist.</p>
   </section>
 
   <section id="science">
@@ -394,7 +395,7 @@
 
 <footer>
   <div class="wrap foot">
-    <span>AgentDiff v0.3.0 · Apache-2.0 · Set in Libre Franklin &amp; JetBrains Mono, self-hosted.</span>
+    <span>AgentDiff v1.0.0 · Apache-2.0 · Set in Libre Franklin &amp; JetBrains Mono, self-hosted.</span>
     <nav>
       <a href="https://github.com/aa-blinov/agentdiff">GitHub</a>
       <a href="https://github.com/aa-blinov/agentdiff/releases">Releases</a>

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentdiff"
-version = "0.3.0"
+version = "1.0.0"
 description = "Benchmark your coding agents. Measure what actually works."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -39,3 +39,11 @@ target-version = "py311"
 # orchestrator run classification), Typer uses Option() defaults idiomatically,
 # and subprocess return codes are handled explicitly by callers.
 ignore = ["BLE001", "B008", "PLW1510", "S112", "S110", "ASYNC230", "FURB162"]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.173.2",
+    "mypy>=2.4.1",
+    "pytest-cov>=7.1.0",
+    "types-pyyaml>=6.0.12.20261206",
+]
