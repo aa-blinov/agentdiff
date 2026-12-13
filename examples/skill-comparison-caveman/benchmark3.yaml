@@ -1,0 +1,55 @@
+version: 1
+benchmark:
+  name: caveman-docker-test
+  description: caveman in a clean container harness, profile provisioned per variant
+
+execution:
+  sandbox: docker
+  provision_skills_to_profile: true
+  repeats: 2
+  parallelism: 1
+  timeout_seconds: 600
+
+sandbox:
+  image: agentdiff-opencode:local
+  memory: 2g
+  cpus: 2
+  network:
+    mode: unrestricted
+
+variants:
+  baseline:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+    env:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+
+  candidate:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+    env:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+    skills:
+      - C:/Users/justcomex/AppData/Local/Temp/opencode/caveman-test/staged/caveman
+
+tasks:
+  - id: explain-http
+    title: Explain what happens when a browser loads a page
+    prompt: |
+      Answer the following question in the chat, in detail, step by step:
+      what happens after a user types a web address into a browser and presses
+      Enter, up to the server response? Cover name resolution, the connection,
+      the security handshake, the request, and the response codes 200, 301, 404
+      and 500. Also save the same answer to answer.txt for the record. If skill
+      instruction files (SKILL.md) exist in this workspace or your profile home
+      (~/.agents/skills), follow them.
+    verification:
+      - id: facts
+        command: node _eval_facts.js answer.txt
+        required: true
+    eval_files:
+      _eval_facts.js: C:/Users/justcomex/AppData/Local/Temp/opencode/caveman-test/check_facts.js
+    timeout_seconds: 600
+
+report:
+  formats: [html, markdown, json]

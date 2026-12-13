@@ -108,7 +108,12 @@ def _base_commit_sha(source: Path, ref: str) -> str | None:
         return None
 
 
-def build_runner(cfg: BenchmarkConfig, workspace: Path, variant) -> object | None:
+def build_runner(
+    cfg: BenchmarkConfig,
+    workspace: Path,
+    variant,
+    profile_dir: Path | None = None,
+) -> object | None:
     """Return a DockerRunner for docker sandboxes, None for local execution."""
     if cfg.execution.sandbox != "docker":
         return None
@@ -121,7 +126,40 @@ def build_runner(cfg: BenchmarkConfig, workspace: Path, variant) -> object | Non
         cpus=cfg.sandbox.cpus,
         memory=cfg.sandbox.memory,
         env=dict(variant.env or {}),
+        user=cfg.sandbox.user,
+        profile_dir=profile_dir,
+        home=cfg.sandbox.home,
     )
+
+
+def _provision_profile(
+    cfg: BenchmarkConfig,
+    profile_dir: Path,
+    variant,
+    source: Path,
+) -> list[str]:
+    """Fill a fresh profile home: variant skills under .agents/skills/<name>/
+    (when provisioning is on) plus explicit profile_files (auth forwarding).
+
+    Returns the provisioned skill names. Destinations are validated by
+    overlay_files, which refuses to escape the profile root.
+    """
+    provisioned: list[str] = []
+    if cfg.execution.provision_skills_to_profile:
+        for skill in variant.skills:
+            skill_path = _resolve(source, skill)
+            if skill_path.is_file():
+                dest = f".agents/skills/{skill_path.parent.name}/{skill_path.name}"
+            else:
+                dest = f".agents/skills/{skill_path.name}"
+            overlay_files(profile_dir, {dest: str(skill_path)})
+            provisioned.append(skill_path.name if skill_path.is_dir() else skill_path.parent.name)
+    if variant.profile_files:
+        overlay_files(
+            profile_dir,
+            {d: str(_resolve(source, s)) for d, s in variant.profile_files.items()},
+        )
+    return provisioned
 
 
 def _run_setup_commands(
@@ -224,19 +262,43 @@ def _execute_one(
                 },
             )
         )
+        if cfg.execution.sandbox == "local":
+            writer.write(
+                AgentEvent(
+                    event_type="warning",
+                    source="agentdiff",
+                    payload={
+                        "message": (
+                            "local sandbox: the agent runs on the host with your "
+                            "environment; this is not a security boundary "
+                            "(use execution.sandbox: docker)"
+                        )
+                    },
+                )
+            )
         # --- sandbox preparation (failure here is NOT the agent's fault) ---
         runner = None
         try:
             workspace_info = prepare_workspace(source, workspace, base_commit=task.base_commit)
-            runner = build_runner(cfg, workspace, variant)
-            if runner is None and cfg.execution.isolate_profile:
-                # Empty per-run home: the agent cannot see globally installed
-                # skills/configs on the host. Explicit variant.env still wins.
+            want_profile = (
+                cfg.execution.isolate_profile
+                or cfg.execution.provision_skills_to_profile
+                or bool(variant.profile_files)
+            )
+            if want_profile:
+                # Fresh per-run home: empty, then provisioned with exactly this
+                # variant's skills/profile files. In local mode it becomes the
+                # agent's HOME; in docker it is bind-mounted at sandbox.home.
                 profile_dir = run_dir / "agentdiff-profile"
                 profile_dir.mkdir(parents=True, exist_ok=True)
+                provisioned = _provision_profile(cfg, profile_dir, variant, source)
+                workspace_info["profile_isolated"] = True
+                if provisioned:
+                    workspace_info["profile_skills"] = provisioned
+            runner = build_runner(cfg, workspace, variant, profile_dir=profile_dir)
+            if runner is None and profile_dir is not None:
                 defaults = {"HOME": str(profile_dir), "USERPROFILE": str(profile_dir)}
                 env_extra = {**defaults, **env_extra}
-                workspace_info["profile_isolated"] = True
             setup_cmds = list(task.setup_commands) + list(cfg.sandbox.setup)
             if setup_cmds:
                 setup_seconds, setup_err = _run_setup_commands(

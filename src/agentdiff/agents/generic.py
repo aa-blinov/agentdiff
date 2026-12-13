@@ -22,6 +22,9 @@ class GenericCliAdapter(BaseCliAdapter):
         return AgentCapabilities(
             agent="generic",
             supports_model=True,
+            # The harness provisions skill files into the workspace/profile for
+            # every adapter; a generic command may read them itself.
+            supports_skills=True,
             supports_structured_output=True,
             token_usage_available=True,
             supports_cancel=True,

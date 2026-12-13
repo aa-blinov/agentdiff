@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 — 2026-12-13
+
+- Docker is now the default sandbox; local mode is an explicit trusted-only opt-in
+  and records a warning event on every run.
+- Profile provisioning: `execution.provision_skills_to_profile` copies a variant's
+  skills into its per-run profile home (`.agents/skills/<name>/`), and
+  `variant.profile_files` forwards host files (for example auth) into the profile.
+  The comparison is then clean profile vs clean profile + one skill. Docker mounts
+  only the provisioned subtrees; host credentials still arrive only via
+  `variant.env` or explicit `profile_files`.
+- `docker/Dockerfile.opencode`: clean harness image with pinned OpenCode 2.5.1.
+  Fixes model resolution failures caused by whole-home profile mounts shadowing the
+  harness model catalog cache.
+- Fix tree removal on Python 3.11/Windows (read-only git objects).
+
 ## Unreleased
 
 - `execution.isolate_profile: true` (local sandbox): each run gets an empty per-run

@@ -56,6 +56,29 @@ input tokens and unreliable activation. Whether that trade is worth it depends o
 provider's input/output price ratio, which is exactly the kind of question a paired
 benchmark answers with numbers instead of a slogan.
 
+## Experiment 3: clean Docker harness, provisioned profile (exp_20261213_044751_bf2fa0)
+
+Same chat task, but everything inside the clean image from
+`docker/Dockerfile.opencode` (OpenCode 2.5.1 pinned, no host skills, no host
+logins). The candidate's profile is provisioned by AgentDiff
+(`provision_skills_to_profile`, skill mounted at `~/.agents/skills/caveman/` inside
+the container); the OpenRouter key arrives from the host only via `variant.env`.
+Config: `benchmark3.yaml` in this directory.
+
+| Variant | Runs | Chat words | Chat articles | Output tokens | Total tokens |
+|---|---|---|---|---|---|
+| baseline | 2 | 404, 381 | 34, 43 | 6,147 / 5,864 | 59,027 / 55,341 |
+| candidate +skill in profile | 2 | 341, 357 | 39, 67 | 2,723 / 3,727 | 69,265 / 103,001 |
+
+All four runs succeeded. Both candidate runs found the provisioned skill in the
+profile home; output tokens again roughly halved versus baseline, while the chat
+stayed in full sentences (the prompt asks for a detailed answer, and the skill
+itself defers to clarity), so article counts did not drop this time. Two earlier
+attempts on the 1.19.x image failed deterministically: its bundled model catalog
+lacks `openrouter/meta/muse-ember-1.1:free`, and bind-mounting a whole home
+directory shadowed the runtime catalog cache. Pinning the harness version in the
+image and mounting only provisioned profile subtrees fixed both.
+
 ## Reproduce
 
 1. Download `skills/caveman` from https://github.com/JuliusBrussee/caveman

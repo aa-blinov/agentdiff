@@ -78,3 +78,20 @@ isolated profile, repeats=2, key via env only (verified absent from all artifact
 - Verdict: on chat answers the skill cuts output tokens ~2× when applied, activation
   is unreliable (1/2 runs), and file outputs get no benefit by design. Reproducible
   setup: `examples/skill-comparison-caveman/`.
+
+## Docker-first execution + profile provisioning (2026-12-13, v0.3.0)
+
+- `execution.sandbox` defaults to `docker`; local is an explicit opt-in and writes a
+  warning event per run.
+- `provision_skills_to_profile`: per-run profile home (empty baseline, +skill for
+  candidate) via `~/.agents/skills/<name>/`; `variant.profile_files` forwards host
+  auth files into the profile. Docker mounts only provisioned profile subtrees into
+  the container home (whole-home mounts shadow the harness model catalog cache and
+  caused ProviderModelNotFoundError, reproduced and fixed).
+- `docker/Dockerfile.opencode`: clean pinned OpenCode 2.5.1 image (v2 installer;
+  1.x catalog lacks `openrouter/meta/muse-ember-1.1:free`).
+- Real run `exp_20261213_044751_bf2fa0`: 4/4 succeeded in containers, host auth via
+  `variant.env` only, no key material in artifacts; candidate output tokens
+  2,723/3,727 vs baseline 6,147/5,864.
+- Also fixed on the way: Python 3.11/Windows tree removal (`ignore_errors` swallowed
+  the chmod retry handler; now bottom-up manual delete).

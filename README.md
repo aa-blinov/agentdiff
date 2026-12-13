@@ -9,7 +9,7 @@ task on the same starting commit under two configurations, scores both with your
 checks, and reports the difference in success rate, tokens, wall time and cost.
 
 Website: <https://aa-blinov.github.io/agentdiff/>
-Release: [v0.2.2](https://github.com/aa-blinov/agentdiff/releases/tag/v0.2.2)
+Release: [v0.3.0](https://github.com/aa-blinov/agentdiff/releases/tag/v0.3.0)
 
 ## The problem
 
@@ -26,8 +26,9 @@ support.
 
 - Runs your installed coding agents, or any CLI through a command template.
 - Materializes each run from the same commit into a fresh workspace, without the
-  source `.git` history. Docker mode runs the agent, setup and checks in a hardened
-  throwaway container with a real network policy.
+  source `.git` history. Runs execute in hardened Docker containers by default:
+  clean harness image, provisioned per-run profile, host credentials only through an
+  explicit allowlist.
 - Overlays per-variant skills and config files, then captures the result diff before
   hidden evaluation files are applied.
 - Scores runs with your commands, file assertions and diff guards. No LLM judge.
@@ -151,7 +152,8 @@ benchmark:
   name: python-backend-benchmark
 
 execution:
-  sandbox: local          # docker is refused until implemented
+  sandbox: docker         # default; local is an explicit trusted-only opt-in
+  provision_skills_to_profile: true
   repeats: 3
   parallelism: 2
   timeout_seconds: 600
@@ -242,15 +244,30 @@ Tibshirani (An Introduction to the Bootstrap, 1993). Full text in
 
 ## Docker sandbox
 
+Docker is the default. Build the clean harness image from the repository
+(`docker/Dockerfile.opencode`, pinned OpenCode version, no host skills or logins):
+
+```bash
+docker build -f docker/Dockerfile.opencode -t agentdiff-opencode:local docker/
+```
+
 ```yaml
 execution:
   sandbox: docker
+  provision_skills_to_profile: true
 sandbox:
-  image: ghcr.io/you/agent-image:latest
+  image: agentdiff-opencode:local
   memory: 4g
   cpus: 2
   network:
     mode: restricted
+variants:
+  candidate:
+    env:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+    skills: [./skills/caveman]
+    profile_files:
+      ".local/share/opencode/auth.json": ~/.local/share/opencode/auth.json
 ```
 
 Each run gets its own container: non-root, all capabilities dropped,
@@ -290,8 +307,8 @@ and returns exit code 1 when a gate fails. A workflow example is in
   profile (credentials then come from `variant.env`), or use the Docker sandbox,
   which cannot see the host home at all. Experiment 1 in
   `examples/skill-comparison-real` documents the leak.
-- Docker execution is not wired into the orchestrator yet. Selecting it fails with an
-  error instead of pretending. A hardened Docker runner exists for trusted commands.
+- Docker is the default sandbox. Local mode is an explicit opt-in for trusted
+  repositories and records a warning event on every run.
 
 Details: [docs/security.md](docs/security.md) and [SECURITY.md](SECURITY.md).
 
@@ -302,7 +319,7 @@ Details: [docs/security.md](docs/security.md) and [SECURITY.md](SECURITY.md).
   access, including the model API.
 - Local mode has no network isolation and is not a security boundary.
   `isolate_profile` hides the host home directory only; the agent still runs as a
-  host process.
+  host process and inherits the rest of the environment. Prefer Docker.
 - Claude Code headless support is unverified.
 - A strict money cap cannot be guaranteed when the provider reports cost late or not
   at all.
@@ -313,8 +330,8 @@ Details: [docs/security.md](docs/security.md) and [SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
-Docker execution in the orchestrator, Claude Code headless adapter, JUnit XML parsing,
-richer HTML dashboard, published benchmark suites for AGENTS.md and model comparisons.
+Claude Code headless adapter, JUnit XML parsing, richer HTML dashboard, published
+benchmark suites for AGENTS.md and model comparisons.
 
 ## Contributing
 

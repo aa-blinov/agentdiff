@@ -83,6 +83,37 @@ def test_environment_is_limited_to_configured_variables(tmp_path):
     assert "key=[]" in result.output
 
 
+def test_profile_dir_is_mounted_as_home_with_provisioned_skill(tmp_path):
+    profile = tmp_path / "agentdiff-profile"
+    skill_dir = profile / ".agents" / "skills" / "caveman"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text("# caveman\n", encoding="utf-8")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+
+    runner = DockerRunner(
+        IMAGE,
+        ws,
+        network_mode="disabled",
+        cli=CLI,
+        profile_dir=profile,
+        home="/home/agent",
+    )
+    result = runner.run_shell(
+        "test -f $HOME/.agents/skills/caveman/SKILL.md && echo provisioned-ok "
+        "&& echo home=$HOME && (test -f /root/.agents/skills/caveman/SKILL.md && echo root-leak || echo no-root-skill)",
+        ws,
+        60,
+    )
+    assert result.returncode == 0, result.output
+    assert "provisioned-ok" in result.output
+    assert "home=/home/agent" in result.output
+    assert "no-root-skill" in result.output
+    # the container's writes into the provisioned home land in our profile dir
+    runner.run_shell("echo hi > $HOME/.agents/skills/caveman/wrote.txt", ws, 60)
+    assert (skill_dir / "wrote.txt").read_text(encoding="utf-8").strip() == "hi"
+
+
 def test_network_disabled_blocks_outbound(tmp_path):
     runner = DockerRunner(IMAGE, tmp_path, network_mode="disabled", cli=CLI)
     result = runner.run_shell("wget -q -T 5 -O- http://example.com", tmp_path, 30)

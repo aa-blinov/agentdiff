@@ -37,7 +37,8 @@ def build_compare_config(
     task_id: str = "task-1",
     task_title: str | None = None,
     repeats: int = 1,
-    sandbox: str = "local",
+    sandbox: str = "docker",
+    image: str | None = None,
     timeout_seconds: int = 600,
     name: str = "compare",
 ) -> BenchmarkConfig:
@@ -86,11 +87,17 @@ def build_compare_config(
     if candidate_model:
         candidate.model = candidate_model
 
+    from agentdiff.config.schema import SandboxConfig
+
     return BenchmarkConfig(
         version=1,
         benchmark=BenchmarkInfo(name=name, description="ad-hoc comparison"),
         execution=ExecutionConfig(
             sandbox=sandbox, repeats=repeats, timeout_seconds=timeout_seconds
+        ),
+        sandbox=SandboxConfig(
+            image=image or "agentdiff-opencode:local",
+            network_mode="unrestricted" if sandbox == "docker" else "disabled",
         ),
         variants={"baseline": baseline, "candidate": candidate},
         tasks=[

@@ -110,7 +110,28 @@ def test_json_schema_generation():
     assert "variants" in schema["properties"]
 
 
-def test_defaults_sandbox_local_and_repeats_one():
+def test_defaults_sandbox_docker_and_repeats_one():
+    minimal = """
+version: 1
+benchmark:
+  name: minimal
+sandbox:
+  image: agentdiff-opencode:local
+variants:
+  baseline:
+    agent: fake
+tasks:
+  - id: t1
+    title: T
+    prompt: x
+"""
+    cfg = load_config(minimal)
+    assert cfg.execution.sandbox == "docker"
+    assert cfg.execution.repeats == 1
+    assert cfg.execution.parallelism == 1
+
+
+def test_docker_default_requires_image():
     minimal = """
 version: 1
 benchmark:
@@ -123,7 +144,5 @@ tasks:
     title: T
     prompt: x
 """
-    cfg = load_config(minimal)
-    assert cfg.execution.sandbox == "local"
-    assert cfg.execution.repeats == 1
-    assert cfg.execution.parallelism == 1
+    with pytest.raises(ConfigError, match="sandbox.image"):
+        load_config(minimal)

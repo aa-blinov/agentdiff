@@ -216,9 +216,16 @@ benchmark:
   description: Compare coding agent configurations
 
 execution:
-  sandbox: local
+  sandbox: docker
   repeats: 1
   timeout_seconds: 600
+
+sandbox:
+  # Clean harness image (build from docker/Dockerfile.opencode in the repo).
+  # The agent CLI must be installed in the image; host skills/logins are absent.
+  image: agentdiff-opencode:local
+  network:
+    mode: unrestricted
 
 variants:
   baseline:
@@ -367,6 +374,12 @@ def compare(
         None, "--verify", help="Verification command (repeatable)."
     ),
     repeats: int = typer.Option(1, "--repeats", min=1),
+    sandbox: str = typer.Option(
+        "docker", "--sandbox", help="docker (default) or local (trusted repos only)."
+    ),
+    image: str | None = typer.Option(
+        None, "--image", help="Docker image with the agent CLI (docker sandbox)."
+    ),
     timeout: int = typer.Option(600, "--timeout", min=1),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print generated config and exit."),
     json_output: bool = typer.Option(False, "--json"),
@@ -386,6 +399,8 @@ def compare(
             task_prompt=task,
             verify=list(verify) if verify else None,
             repeats=repeats,
+            sandbox=sandbox,
+            image=image,
             timeout_seconds=timeout,
         )
     except ValueError as exc:

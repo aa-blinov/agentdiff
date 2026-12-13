@@ -139,6 +139,8 @@ class DockerRunner:
         user: str | None = None,
         pids_limit: int = 512,
         cli: list[str] | None = None,
+        profile_dir: Path | None = None,
+        home: str = "/home/node",
     ) -> None:
         if not image:
             raise SandboxError("docker sandbox requires sandbox.image")
@@ -153,6 +155,11 @@ class DockerRunner:
         self.user = user or host_user()
         self.pids_limit = pids_limit
         self.cli = list(cli) if cli else resolve_docker_cli()
+        # Optional per-run profile directory bind-mounted at `home`: a clean,
+        # orchestrator-provisioned HOME (skills/configs/auth files) that is
+        # destroyed with the run. Nothing from the host home leaks in.
+        self.profile_dir = Path(profile_dir) if profile_dir else None
+        self.home = home
 
     def _docker(self, *args: str) -> list[str]:
         return [*self.cli, *args]
@@ -219,6 +226,19 @@ class DockerRunner:
             if not key.replace("_", "").isalnum():
                 raise SandboxError(f"invalid environment variable name: {key!r}")
             args += ["-e", f"{key}={value}"]
+        if self.profile_dir is not None:
+            # Mount only the provisioned top-level entries (.agents, .config,
+            # .local, ...), not the whole home: shadowing the image home also
+            # shadows the model catalog cache the harness warms at runtime,
+            # which made some models unresolvable (verified live).
+            args += ["-e", f"HOME={self.home}"]
+            profile = Path(self.profile_dir)
+            if profile.is_dir():
+                for entry in sorted(profile.iterdir(), key=lambda p: p.name):
+                    args += [
+                        "-v",
+                        f"{to_engine_path(entry, self.cli)}:{self.home}/{entry.name}",
+                    ]
         args.append(self.image)
         args.extend(cmd)
         return args

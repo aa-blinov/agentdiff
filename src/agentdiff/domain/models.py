@@ -80,6 +80,11 @@ class AgentVariant(StrictModel):
     mcp_servers: list[str] = Field(default_factory=list)
     # Extra instruction/config files copied into the workspace before the run. dest -> source.
     config_files: dict[str, str] = Field(default_factory=dict)
+    # Files copied into the per-run profile home (dest relative to the profile
+    # root). Use for auth files forwarded from the host, e.g.
+    # ".local/share/opencode/auth.json": ~/.local/share/opencode/auth.json.
+    # Requires profile provisioning (isolate_profile in local mode, or docker).
+    profile_files: dict[str, str] = Field(default_factory=dict)
     env: dict[str, str] = Field(default_factory=dict)
     extra: dict = Field(default_factory=dict)
 

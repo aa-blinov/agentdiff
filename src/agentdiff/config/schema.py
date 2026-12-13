@@ -43,7 +43,9 @@ class BudgetConfig(StrictModel):
 
 
 class ExecutionConfig(StrictModel):
-    sandbox: str = "local"  # local | docker
+    # Secure by default: containers. Local is an explicit opt-in for trusted
+    # repositories only (the agent inherits the host environment).
+    sandbox: str = "docker"  # docker (default) | local (explicit opt-in)
     repeats: int = Field(default=1, ge=1)
     parallelism: int = Field(default=1, ge=1)
     timeout_seconds: int = Field(default=600, gt=0)
@@ -53,6 +55,12 @@ class ExecutionConfig(StrictModel):
     # not add their weight to the run). Credentials must then come from
     # variant.env, which is exactly the point.
     isolate_profile: bool = False
+    # Provision this variant's skills (and profile_files) into the per-run
+    # profile home (.agents/skills/<name>/), so the comparison is exactly
+    # "clean profile" vs "clean profile + this skill". Requires an isolated
+    # profile: isolate_profile in local mode, or the docker sandbox (whose
+    # containers are isolated by construction and get the profile mounted).
+    provision_skills_to_profile: bool = False
     budget: BudgetConfig = Field(default_factory=BudgetConfig)
 
 
@@ -64,6 +72,8 @@ class SandboxConfig(StrictModel):
     image: str | None = None
     cpus: float | None = None
     memory: str | None = None
+    home: str = "/home/node"  # container home directory (docker profile mount target)
+    user: str | None = None  # container user; defaults to the workspace owner
     network_mode: str = "disabled"  # disabled | unrestricted | restricted
     network: NetworkConfig = Field(default_factory=NetworkConfig)
     setup: list[str] = Field(default_factory=list)
@@ -123,6 +133,13 @@ class BenchmarkConfig(StrictModel):
                 "execution.isolate_profile: applies to the local sandbox only; "
                 "docker containers are isolated by construction"
             )
+        if self.execution.provision_skills_to_profile and (
+            self.execution.sandbox == "local" and not self.execution.isolate_profile
+        ):
+            raise ConfigError(
+                "execution.provision_skills_to_profile: requires an isolated profile; "
+                "set execution.isolate_profile: true (local) or use sandbox: docker"
+            )
         if not self.variants:
             raise ConfigError("variants: at least one variant is required")
         if not self.tasks:
@@ -131,6 +148,15 @@ class BenchmarkConfig(StrictModel):
         if len(set(ids)) != len(ids):
             raise ConfigError("tasks: duplicate task id")
         for name, v in self.variants.items():
+            if (
+                v.profile_files
+                and self.execution.sandbox == "local"
+                and not self.execution.isolate_profile
+            ):
+                raise ConfigError(
+                    f"variants.{name}.profile_files: requires execution.isolate_profile "
+                    "(local) or the docker sandbox"
+                )
             if v.agent not in ("fake", "opencode", "codex", "claude-code", "claude", "generic"):
                 raise ConfigError(f"variants.{name}.agent: unsupported agent {v.agent!r}")
 

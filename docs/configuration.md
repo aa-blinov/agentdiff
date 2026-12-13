@@ -11,8 +11,9 @@ benchmark:
   name: python-backend-benchmark
 
 execution:
-  sandbox: docker         # local | docker
+  sandbox: docker         # docker (default) | local (explicit opt-in, trusted repos only)
   isolate_profile: false  # local only: empty HOME/USERPROFILE per run (no global skills)
+  provision_skills_to_profile: false  # copy variant skills into the per-run profile
   repeats: 3
   parallelism: 2
   timeout_seconds: 600
@@ -91,7 +92,30 @@ throwaway container for a run. Every run gets: no privileged mode, no Docker soc
 all Linux capabilities dropped, `no-new-privileges`, a non-root user, PID/memory/CPU
 limits, only the workspace mounted, and only the variables listed under
 `variant.env`. The image has to provide the agent binary and its runtime; credentials
-arrive through that explicit environment allowlist.
+arrive through that explicit environment allowlist. A ready-made clean OpenCode image
+is in `docker/Dockerfile.opencode` (pin the version: model catalogs differ between
+harness versions).
+
+With `provision_skills_to_profile: true`, each variant's skills are copied into its
+per-run profile at `.agents/skills/<name>/`, and the provisioned profile entries are
+bind-mounted into the container home (`sandbox.home`, default `/home/node`). The
+comparison is then exactly "clean profile" vs "clean profile + this skill". Auth
+files from the host can be forwarded the same way:
+
+```yaml
+variants:
+  candidate:
+    agent: opencode
+    env:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+    profile_files:
+      ".local/share/opencode/auth.json": ~/.local/share/opencode/auth.json
+```
+
+Only the provisioned subtrees (`.agents`, `.config`, `.local`, ...) are mounted; the
+rest of the image home, including the runtime model-catalog cache, stays in the
+container layer. Raw YAML paths in `profile_files` are expanded relative to your
+project root and must stay inside the profile.
 
 `network.mode` is enforced, not declared: `disabled` uses Docker's `none` network,
 `unrestricted` uses the default bridge, and `restricted` uses an internal Docker

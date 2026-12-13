@@ -284,7 +284,7 @@ async def test_docker_mode_routes_agent_setup_and_checks_through_runner(
             calls["shell"].append(command)
             return self.inner.run_shell(command, cwd, timeout, env)
 
-    def fake_build(cfg, workspace, variant):
+    def fake_build(cfg, workspace, variant, profile_dir=None):
         from agentdiff.sandbox.runner import LocalRunner
 
         return RecordingRunner(LocalRunner())

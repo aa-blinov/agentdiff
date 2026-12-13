@@ -49,9 +49,11 @@ From the host, isolation depends on the mode:
   Credentials then must come from `variant.env`, which is the point. This is not a
   security boundary: the process still runs on the host with the rest of the
   environment and network.
-- **Docker**: isolated by construction. The container sees only the workspace mount
-  and the variables in `variant.env`; host skills are absent unless baked into the
-  image.
+- **Docker**: isolated by construction. The container sees only the workspace mount,
+  the variables in `variant.env`, and the per-run profile entries AgentDiff
+  provisions (`provision_skills_to_profile` / `profile_files`); host skills are absent
+  unless baked into the image. Docker is the default sandbox; local mode is an
+  explicit opt-in and emits a warning event on every run.
 
 ## Git discovery
 

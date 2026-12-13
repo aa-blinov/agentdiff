@@ -32,7 +32,15 @@ Some Windows Docker clients drop container stdout while the daemon runs in WSL. 
 automatically. `agentdiff doctor` and the integration tests detect this case.
 
 **`sandbox.image: required when execution.sandbox is 'docker'`**
-Provide an image that contains the agent CLI. AgentDiff does not ship one.
+Provide an image that contains the agent CLI. `docker/Dockerfile.opencode` builds a
+clean pinned OpenCode image: `docker build -t agentdiff-opencode:local docker/`.
+
+**Docker run fails with `ProviderModelNotFoundError` for a model that exists on the host**
+Model catalogs differ between harness versions, and deciding at runtime from a live
+fetch is flaky. Pin the harness version in your image (the bundled
+`docker/Dockerfile.opencode` pins OpenCode 2.5.1, whose catalog contains
+`openrouter/meta/muse-ember-1.1:free`) and rebuild. The provider key must also be
+present: without one, provider-scoped model lists come back empty.
 
 **`unknown_cost_policy=reject` blocks my experiment**
 The adapter does not report cost and no pricing exists for the model. Either supply

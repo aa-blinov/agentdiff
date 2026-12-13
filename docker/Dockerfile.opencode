@@ -1,0 +1,38 @@
+# Clean OpenCode harness image for AgentDiff docker runs.
+#
+# Build:
+#   docker build -f docker/Dockerfile.opencode -t agentdiff-opencode:local docker/
+# Pin a version for reproducibility:
+#   docker build -f docker/Dockerfile.opencode --build-arg OPENCODE_VERSION=2.5.1 \
+#     -t agentdiff-opencode:2.5.1 docker/
+#
+# The image contains only Node, git and the OpenCode CLI (official installer).
+# No skills, no stored logins, no host config. AgentDiff provisions a per-run
+# profile home (skills, auth files) at runtime and passes provider keys via
+# environment variables. The CLI version is pinned because bundled model
+# catalogs differ between versions (e.g. openrouter/meta/muse-ember-1.1:free
+# is absent from the 1.x catalog but present in 2.5.1). OpenCode 2 uses the
+# v2 installer; the v1 installer refuses major 2 releases.
+FROM node:22-bookworm-slim
+
+ARG OPENCODE_VERSION=2.5.1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# The node base image ships a non-root `node` user (uid 1000, home /home/node).
+# AgentDiff bind-mounts the provisioned per-run profile there at runtime.
+RUN mkdir -p /workspace && chown node:node /workspace
+
+USER node
+ENV HOME=/home/node
+ENV PATH=/home/node/.opencode/bin:$PATH
+
+RUN curl -fsSL https://opencode.ai/v2/install \
+    | bash -s -- --version "${OPENCODE_VERSION}" --no-modify-path \
+    && opencode --version
+
+WORKDIR /workspace
+
+CMD ["opencode", "--version"]
