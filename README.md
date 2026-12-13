@@ -285,9 +285,11 @@ and returns exit code 1 when a gate fails. A workflow example is in
 - The local sandbox is not a security boundary. Agent code runs with your user rights
   and environment, because it needs them to authenticate. Use it on repositories you
   trust.
-- Agent CLIs that discover globally installed skills can leak them into a baseline.
-  Isolate the agent profile for clean comparisons; experiment 1 in
-  `examples/skill-comparison-real` documents exactly this leak.
+- Agent CLIs that discover globally installed skills can leak them into a baseline in
+  plain local mode. Set `execution.isolate_profile: true` for an empty per-run
+  profile (credentials then come from `variant.env`), or use the Docker sandbox,
+  which cannot see the host home at all. Experiment 1 in
+  `examples/skill-comparison-real` documents the leak.
 - Docker execution is not wired into the orchestrator yet. Selecting it fails with an
   error instead of pretending. A hardened Docker runner exists for trusted commands.
 
@@ -299,6 +301,8 @@ Details: [docs/security.md](docs/security.md) and [SECURITY.md](SECURITY.md).
   provider's network traffic beyond the chosen policy; `restricted` blocks outbound
   access, including the model API.
 - Local mode has no network isolation and is not a security boundary.
+  `isolate_profile` hides the host home directory only; the agent still runs as a
+  host process.
 - Claude Code headless support is unverified.
 - A strict money cap cannot be guaranteed when the provider reports cost late or not
   at all.

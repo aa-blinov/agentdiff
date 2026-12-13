@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.2.2 — 2026-12-13
+## Unreleased
+
+- `execution.isolate_profile: true` (local sandbox): each run gets an empty per-run
+  `HOME`/`USERPROFILE`, so globally installed skills and configs on the host are not
+  visible to the agent and cannot contaminate the baseline. Docker mode was already
+  isolated by construction. Probe-verified: host skill visibility flips True -> False.
+- Example: real caveman skill A/B test under `examples/skill-comparison-caveman/`
+  (file task: no effect by the skill's own persisted-text rule; chat task: output
+  tokens roughly halved when applied, activation unreliable).
+
+## 0.2.2 - 2026-12-13
 
 - Do not resolve the workspace path in `DockerRunner.__init__`; resolution now happens
   in `to_engine_path`, so drive-letter paths reach the WSL translation intact.

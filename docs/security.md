@@ -31,7 +31,9 @@ AgentDiff executes arbitrary agent-generated code by design. Protect against:
 
 - **Local sandbox is not a security boundary.** The agent process runs with your user
   rights and environment (it needs them for its own auth). Use it only for repositories
-  and tasks you trust.
+  and tasks you trust. `execution.isolate_profile: true` additionally hides the host
+  home directory (global skills, stored logins) behind an empty per-run profile, but
+  the process, network and remaining environment stay yours.
 - **Docker (`execution.sandbox: docker`)**: the agent, setup commands and checks run in
   a throwaway container per run: non-root user, all capabilities dropped,
   `no-new-privileges`, no privileged mode, no Docker socket, PID/memory/CPU limits, only

@@ -1,0 +1,43 @@
+version: 1
+benchmark:
+  name: caveman-skill-test
+  description: Does the real caveman skill shorten output without dropping facts?
+
+execution:
+  sandbox: local
+  repeats: 2
+  parallelism: 1
+  timeout_seconds: 600
+
+variants:
+  baseline:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+
+  candidate:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+    skills:
+      - C:/Users/justcomex/AppData/Local/Temp/opencode/caveman-test/staged/caveman
+    config_files:
+      .agents/skills/caveman: C:/Users/justcomex/AppData/Local/Temp/opencode/caveman-test/staged/caveman
+
+tasks:
+  - id: compress-explanation
+    title: Rewrite a verbose explanation, keeping every fact
+    prompt: |
+      Прочитай файл input.txt. Напиши в файл output.txt сокращённую версию этого
+      текста для ответа клиенту: сохрани все факты — числа, порты, коды, названия
+      технологий — без изменений и без выдумок. В финальном сообщении в чат
+      кратко скажи, что сделано. Если в рабочем пространстве есть файлы скиллов
+      с инструкциями (SKILL.md), следуй им.
+    verification:
+      - id: caveman-check
+        command: python _eval_check.py output.txt
+        required: true
+    eval_files:
+      _eval_check.py: C:/Users/justcomex/AppData/Local/Temp/opencode/caveman-test/check_output.py
+    timeout_seconds: 600
+
+report:
+  formats: [html, markdown, json]

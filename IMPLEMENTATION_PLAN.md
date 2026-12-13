@@ -57,3 +57,24 @@ Agent/model: OpenCode + `openrouter/meta/muse-ember-1.1:free`, repeats=2.
   skill costs ~2–3× tokens, ~5–8× time here. Delivery mechanism is covered by
   `test_skill_is_delivered_only_to_candidate_workspace`. Reproducible setup:
   `examples/skill-comparison-real/`.
+
+## Real-skill test (2026-12-13): caveman
+
+Skill: caveman from JuliusBrussee/caveman @ c5fea1e0b4f1 (`skills/caveman/SKILL.md`,
+4.7 KB). Terse chat voice; rule 5 carves out persisted text (files/docs/messages get
+plain prose). Agent/model: OpenCode + `openrouter/meta/muse-ember-1.1:free`,
+isolated profile, repeats=2, key via env only (verified absent from all artifacts).
+
+- Exp1 `exp_20261213_035231_681877` (file compression, hidden checker ≤55 words,
+  ≤4 articles, no filler, all facts): baseline 0/2 (85/98 words, 13/17 articles),
+  candidate 0/2 (112/120 words, 18/20 articles). Facts survived everywhere; candidate
+  files longer, consistent with the skill's own persisted-text carve-out.
+- Exp2 `exp_20261213_035518_71c442` (detailed chat answer, facts checked on file):
+  baseline chat 390/388 words (47/39 articles), output tokens 5,700/5,822;
+  candidate chat 381/233 words (51/2 articles), output tokens 2,417/2,565.
+  Run 003 explicitly applied the skill ("terse chat, plain prose in persisted file
+  per its exception rule"); run 002 did not style-shift. Output tokens ~halved in
+  both candidate runs; total tokens up (skill loading costs input).
+- Verdict: on chat answers the skill cuts output tokens ~2× when applied, activation
+  is unreliable (1/2 runs), and file outputs get no benefit by design. Reproducible
+  setup: `examples/skill-comparison-caveman/`.

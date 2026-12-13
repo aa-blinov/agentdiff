@@ -32,13 +32,26 @@ Coding agents are nondeterministic; AgentDiff is built to not overclaim.
 
 ## Sandbox isolation caveat for skill tests
 
-The local sandbox shares the host home directory. Agent CLIs that discover *globally
-installed* skills/configs (e.g. OpenCode reads `~/.agents/skills` and
-`~/.config/opencode/skills`) can therefore leak the candidate's advantage into the
-baseline. For a clean skill A/B in local mode, point the agent at an isolated profile
-(`USERPROFILE`/`HOME` = empty temp dir, credentials via environment only) — see
-`examples/skill-comparison-real/`, where exactly this leak was found in run 1 and
-fixed in run 2. Docker isolation would remove the whole class.
+Between variants, isolation is structural: each run gets its own workspace and only
+the candidate receives skill/config overlays (asserted by
+`test_skill_is_delivered_only_to_candidate_workspace`).
+
+From the host, isolation depends on the mode:
+
+- **Local, default**: the agent inherits the host environment, including the real
+  `HOME`/`USERPROFILE`. Agent CLIs that discover *globally installed* skills/configs
+  (e.g. OpenCode reads `~/.agents/skills` and `~/.config/opencode/skills`) can
+  therefore leak the candidate's advantage into the baseline — found in run 1 of
+  `examples/skill-comparison-real/`.
+- **Local with `execution.isolate_profile: true`**: each run gets an empty per-run
+  profile directory as `HOME`/`USERPROFILE`, so global skills and configs are not
+  visible. Verified by probe: `global_skill` flips from `True` to `False`.
+  Credentials then must come from `variant.env`, which is the point. This is not a
+  security boundary: the process still runs on the host with the rest of the
+  environment and network.
+- **Docker**: isolated by construction. The container sees only the workspace mount
+  and the variables in `variant.env`; host skills are absent unless baked into the
+  image.
 
 ## Git discovery
 

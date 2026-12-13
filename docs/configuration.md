@@ -12,6 +12,7 @@ benchmark:
 
 execution:
   sandbox: docker         # local | docker
+  isolate_profile: false  # local only: empty HOME/USERPROFILE per run (no global skills)
   repeats: 3
   parallelism: 2
   timeout_seconds: 600
@@ -100,6 +101,21 @@ provider API therefore needs `unrestricted` or a proxy inside the network.
 On some Windows hosts the Docker client loses container stdout while the daemon runs
 in WSL. Set `AGENTDIFF_DOCKER_CLI="wsl -e docker"` to use the WSL client; paths are
 translated to `/mnt/<drive>/...` automatically.
+
+## Local profile isolation
+
+```yaml
+execution:
+  sandbox: local
+  isolate_profile: true
+```
+
+Each run then starts with a fresh, empty profile directory as `HOME`/`USERPROFILE`, so
+globally installed skills and configs on the host (for example `~/.agents/skills`) are
+not visible to the agent and cannot contaminate the baseline. Credentials stored in
+the real profile (CLI logins) are invisible too; pass provider keys explicitly via
+`variant.env`. Docker mode needs no such flag: containers only see the workspace
+mount and `variant.env`.
 
 ## CLI quick comparisons
 

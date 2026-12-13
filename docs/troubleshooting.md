@@ -3,6 +3,11 @@
 **`environment variable X is required but not set`**
 Your config references `${X}`. Export it (`$env:X = "..."` in PowerShell) or remove the reference.
 
+**Agent is suddenly unauthenticated with `isolate_profile: true`**
+Expected: the empty per-run profile hides logins stored in your real profile
+(`~/.config/opencode`, `~/.codex`, ...). Pass the provider key explicitly via
+`variant.env`, for example `OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}`.
+
 **Run status `error` with "agent ... exited with code 1"**
 Open the run's `agent.log` / `metadata.json` `error_message`. Common causes: provider
 rate limit (429 — wait and `agentdiff resume <id>`), auth missing for the selected

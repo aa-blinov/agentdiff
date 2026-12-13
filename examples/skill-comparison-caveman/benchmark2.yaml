@@ -1,0 +1,44 @@
+version: 1
+benchmark:
+  name: caveman-chat-test
+  description: Does the caveman skill shorten chat answers without dropping facts?
+
+execution:
+  sandbox: local
+  repeats: 2
+  parallelism: 1
+  timeout_seconds: 600
+
+variants:
+  baseline:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+
+  candidate:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+    skills:
+      - C:/Users/justcomex/AppData/Local/Temp/opencode/caveman-test/staged/caveman
+    config_files:
+      .agents/skills/caveman: C:/Users/justcomex/AppData/Local/Temp/opencode/caveman-test/staged/caveman
+
+tasks:
+  - id: explain-http
+    title: Explain what happens when a browser loads a page
+    prompt: |
+      Answer the following question in the chat, in detail, step by step:
+      what happens after a user types a web address into a browser and presses
+      Enter, up to the server response? Cover name resolution, the connection,
+      the security handshake, the request, and the response codes 200, 301, 404
+      and 500. Also save the same answer to answer.txt for the record. If skill
+      instruction files (SKILL.md) exist in this workspace, follow them.
+    verification:
+      - id: facts
+        command: python _eval_facts.py answer.txt
+        required: true
+    eval_files:
+      _eval_facts.py: C:/Users/justcomex/AppData/Local/Temp/opencode/caveman-test/check_facts.py
+    timeout_seconds: 600
+
+report:
+  formats: [html, markdown, json]

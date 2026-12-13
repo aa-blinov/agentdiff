@@ -207,6 +207,8 @@ def _execute_one(
     agent_seconds: float | None = None
     patch = ""
     workspace_info: dict = {}
+    profile_dir: Path | None = None
+    env_extra = dict(variant.env or {})
     writer = EventWriter(run_dir / "events.jsonl", run_id)
     try:
         from agentdiff.events.model import AgentEvent
@@ -227,6 +229,14 @@ def _execute_one(
         try:
             workspace_info = prepare_workspace(source, workspace, base_commit=task.base_commit)
             runner = build_runner(cfg, workspace, variant)
+            if runner is None and cfg.execution.isolate_profile:
+                # Empty per-run home: the agent cannot see globally installed
+                # skills/configs on the host. Explicit variant.env still wins.
+                profile_dir = run_dir / "agentdiff-profile"
+                profile_dir.mkdir(parents=True, exist_ok=True)
+                defaults = {"HOME": str(profile_dir), "USERPROFILE": str(profile_dir)}
+                env_extra = {**defaults, **env_extra}
+                workspace_info["profile_isolated"] = True
             setup_cmds = list(task.setup_commands) + list(cfg.sandbox.setup)
             if setup_cmds:
                 setup_seconds, setup_err = _run_setup_commands(
@@ -234,7 +244,7 @@ def _execute_one(
                     setup_cmds,
                     timeout,
                     runner,
-                    None if runner is not None else dict(variant.env or {}),
+                    None if runner is not None else env_extra,
                 )
                 if setup_err:
                     raise RuntimeError(f"sandbox preparation failed: {setup_err}")
@@ -285,7 +295,7 @@ def _execute_one(
             prompt=task.prompt,
             timeout_seconds=timeout,
             project_root=source,
-            env_extra=dict(variant.env or {}),
+            env_extra=env_extra,
             runner=runner,
         )
         prepared = None
@@ -330,7 +340,7 @@ def _execute_one(
                 checks = evaluate_workspace(  # type: ignore[arg-type]
                     workspace,
                     task.verification,
-                    env=None if runner is not None else dict(variant.env or {}),
+                    env=None if runner is not None else env_extra,
                     runner=runner,
                 )
             except Exception as exc:
@@ -366,6 +376,8 @@ def _execute_one(
     finally:
         if not keep_workspace and workspace.exists():
             remove_tree(workspace)
+        if profile_dir is not None and profile_dir.exists():
+            remove_tree(profile_dir)
     if status is None:
         status = RunStatus.ERROR.value
     return _finish(

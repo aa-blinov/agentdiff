@@ -48,6 +48,11 @@ class ExecutionConfig(StrictModel):
     parallelism: int = Field(default=1, ge=1)
     timeout_seconds: int = Field(default=600, gt=0)
     randomize_order: bool = False
+    # Local sandbox only: run each agent with an empty per-run HOME/USERPROFILE
+    # so globally installed skills/configs on the host are not visible (and do
+    # not add their weight to the run). Credentials must then come from
+    # variant.env, which is exactly the point.
+    isolate_profile: bool = False
     budget: BudgetConfig = Field(default_factory=BudgetConfig)
 
 
@@ -113,6 +118,11 @@ class BenchmarkConfig(StrictModel):
             )
         if self.execution.sandbox == "docker" and not self.sandbox.image:
             raise ConfigError("sandbox.image: required when execution.sandbox is 'docker'")
+        if self.execution.sandbox == "docker" and self.execution.isolate_profile:
+            raise ConfigError(
+                "execution.isolate_profile: applies to the local sandbox only; "
+                "docker containers are isolated by construction"
+            )
         if not self.variants:
             raise ConfigError("variants: at least one variant is required")
         if not self.tasks:
