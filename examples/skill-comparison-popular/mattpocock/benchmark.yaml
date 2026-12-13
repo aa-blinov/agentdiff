@@ -1,0 +1,42 @@
+version: 1
+benchmark:
+  name: skill-mattpocock
+execution:
+  sandbox: docker
+  provision_skills_to_profile: true
+  repeats: 1
+  parallelism: 1
+  timeout_seconds: 600
+sandbox:
+  image: agentdiff-opencode:local
+  memory: 2g
+  cpus: 2
+  network:
+    mode: unrestricted
+variants:
+  baseline:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+    env:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+  candidate:
+    agent: opencode
+    model: openrouter/meta/muse-ember-1.1:free
+    env:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+    skills:
+      - C:/Users/justcomex/AppData/Local/Temp/opencode/skill-chart/skills/mattpocock
+tasks:
+  - id: task
+    title: "Implement add and clamp from spec (TDD skill)"
+    prompt: |
+      Implement calc.js per this spec: add(a, b) returns the arithmetic sum including decimals and negatives. clamp(value, lo, hi) returns lo when value < lo, hi when value > hi, otherwise value; clamp(NaN, lo, hi) returns NaN. Edit calc.js only. Also save the deliverable the task asks for. If skill instruction files (SKILL.md) exist in this workspace or your profile home (~/.agents/skills), follow them.
+    verification:
+      - id: check
+        command: node _eval.js
+        required: true
+    eval_files:
+      _eval.js: C:/Users/justcomex/AppData/Local/Temp/opencode/skill-chart/cases/mattpocock/checkers/eval.js
+    timeout_seconds: 600
+report:
+  formats: [json]

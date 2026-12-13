@@ -154,6 +154,12 @@
   .foot nav{display:flex;gap:18px;margin-left:auto}
   .foot a{color:var(--ink);font-weight:600;text-decoration:none}
   .foot a:hover{color:var(--blue);text-decoration:underline}
+.chart{width:100%;height:auto;display:block}
+  .chart .clabel{font-family:var(--sans);font-size:14px;font-weight:600;fill:var(--ink)}
+  .chart .cstars{font-family:var(--mono);font-size:12px;fill:var(--faint)}
+  .chart .cval{font-family:var(--mono);font-size:13px;fill:var(--ink)}
+  .chart .cpass{font-family:var(--mono);font-size:12px;fill:var(--muted)}
+  .chart .chead{font-family:var(--sans);font-size:12px;font-weight:700;fill:var(--muted);letter-spacing:.04em}
 </style>
 </head>
 <body>
@@ -166,6 +172,7 @@
       <a href="#method">Method</a>
       <a href="#evidence">Evidence</a>
       <a href="#science">Science</a>
+      <a href="#chart">Chart</a>
       <a href="#quickstart">Quickstart</a>
       <a href="https://github.com/aa-blinov/agentdiff">GitHub<svg class="icon" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M4.5 9.5L9.5 4.5M5.5 4.5h4v4"/></svg></a>
     </nav>
@@ -351,6 +358,34 @@
         <span class="use">Resampling for intervals without a closed form. With repeats, AgentDiff bootstraps over tasks (2000 resamples, fixed seed) so repeats are not miscounted as independent observations. <span class="doi">doi:10.1201/9780429246593</span></span></span>
       </li>
     </ol>
+  </section>
+
+
+  <section id="chart">
+    <hr class="sec-rule">
+    <h2>Three popular skills, measured on one harness</h2>
+    <p class="lede">Each row is an AgentDiff experiment in a clean Docker harness: same model (Muse Ember 1.1 Free via OpenRouter), isolated profile, candidate gets exactly one extra skill provisioned into its profile. Bars show output tokens of the candidate relative to the baseline on that skill's own task; below 1.0 means shorter output with the skill. One run per cell, so treat single bars as indicative, not verdicts. Seven more skills from the same shortlist are queued; their first batch hit the free provider quota and is deferred, not hidden.</p>
+    <div class="figure-scroll" tabindex="0" role="region" aria-label="Skill chart, scrollable">
+        <svg class="chart" viewBox="0 0 760 172" role="img" aria-labelledby="chart-title chart-desc">
+<title id="chart-title">Output-token ratio per skill, candidate versus baseline</title>
+<desc id="chart-desc">Horizontal bars. Values below 1.0 mean the candidate with the skill produced fewer output tokens than the baseline without it. Each skill was measured on its own task with one run per variant.</desc>
+<line x1="300" y1="34" x2="300" y2="148" stroke="#101216" stroke-width="1.5"/>
+<text x="300" y="22" class="chead">output tokens, candidate / baseline</text>
+<text x="0" y="62" class="clabel">tdd <tspan class="cstars">346k stars</tspan></text><rect x="300" y="46" width="234" height="16" fill="#c81e1e"/><text x="544" y="59" class="cval">1.72x</text><text x="642" y="59" class="cpass">pass 1/1 to 1/1</text><text x="0" y="96" class="clabel">systematic-debugging <tspan class="cstars">337k stars</tspan></text><rect x="300" y="80" width="182" height="16" fill="#c81e1e"/><text x="492" y="93" class="cval">1.34x</text><text x="642" y="93" class="cpass">pass 1/1 to 1/1</text><text x="0" y="130" class="clabel">benchmark-methodology <tspan class="cstars">322k stars</tspan></text><rect x="300" y="114" width="125" height="16" fill="#1e40d8"/><text x="435" y="127" class="cval">0.92x</text><text x="642" y="127" class="cpass">pass 1/1 to 1/1</text>
+<line x1="300" y1="148" x2="630" y2="148" stroke="#101216" stroke-width="1.5"/>
+</svg>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Skill results table, scrollable" style="margin-top:18px">
+    <table>
+      <thead><tr><th>Skill (GitHub stars at measurement)</th><th class="num">Pass baseline to candidate</th><th class="num">Output tokens baseline</th><th class="num">Output tokens candidate</th><th class="num">Ratio</th><th class="num">Total tokens baseline to candidate</th></tr></thead>
+      <tbody>
+<tr><td>mattpocock/skills · tdd</td><td class='num'>1/1 to 1/1</td><td class='num'>1,337</td><td class='num'>2,294</td><td class='num'>1.72x</td><td class='num'>67,927 to 137,990</td></tr>
+<tr><td>obra/superpowers · systematic-debugging</td><td class='num'>1/1 to 1/1</td><td class='num'>1,447</td><td class='num'>1,943</td><td class='num'>1.34x</td><td class='num'>104,525 to 158,764</td></tr>
+<tr><td>affaan-m/ECC · benchmark-methodology</td><td class='num'>1/1 to 1/1</td><td class='num'>11,015</td><td class='num'>10,127</td><td class='num'>0.92x</td><td class='num'>193,191 to 173,194</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="lede" style="margin-top:14px">Full configs, checkers and per-run artifacts: <a href="https://github.com/aa-blinov/agentdiff/tree/main/examples/skill-comparison-popular">examples/skill-comparison-popular</a>. Stars were read from GitHub search at measurement time and say nothing about effectiveness, which is the point of measuring.</p>
   </section>
 
   <section id="agents">

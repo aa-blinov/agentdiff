@@ -1,0 +1,11 @@
+const assert = require("assert");
+const { add, clamp } = require(process.cwd() + "/calc.js");
+assert.strictEqual(add(2, 3), 5);
+assert.strictEqual(add(-1, 1), 0);
+assert.strictEqual(add(0.1, 0.2), 0.30000000000000004);
+assert.strictEqual(clamp(5, 0, 10), 5);
+assert.strictEqual(clamp(-3, 0, 10), 0);
+assert.strictEqual(clamp(42, 0, 10), 10);
+assert.strictEqual(clamp(7, 7, 7), 7);
+assert.ok(Number.isNaN(clamp(NaN, 0, 10)), "clamp(NaN) should be NaN");
+console.log("OK");
