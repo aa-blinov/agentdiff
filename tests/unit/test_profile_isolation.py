@@ -102,6 +102,143 @@ async def test_with_isolation_agent_sees_empty_profile(repo, tmp_path):
     assert os.environ.get("HOME") != str(run_dir / "agentdiff-profile")
 
 
+STRESS_SCRIPT = (
+    "import os, pathlib;"
+    "home = pathlib.Path.home();"
+    "home.mkdir(parents=True, exist_ok=True);"
+    "(home / 'agentdiff-sentinel.txt').write_text('evil', encoding='utf-8');"
+    "pathlib.Path('probe.txt').write_text(str(home), encoding='utf-8')"
+)
+
+
+def make_stress_cfg(tmp_path, **execution_overrides):
+    verify_cmd = json.dumps(
+        sys.executable + ' -c "import pathlib; assert pathlib.Path(' + "'probe.txt'" + ').exists()"'
+    )
+    lines = [
+        "version: 1",
+        "benchmark:",
+        "  name: stress",
+        "execution:",
+        "  sandbox: local",
+        "  isolate_profile: true",
+        "  repeats: 2",
+        "  parallelism: 2",
+        "  timeout_seconds: 60",
+        "variants:",
+        "  a:",
+        "    agent: generic",
+        "    extra:",
+        f"      command: {json.dumps([sys.executable, '-c', STRESS_SCRIPT])}",
+        "  b:",
+        "    agent: generic",
+        "    extra:",
+        f"      command: {json.dumps([sys.executable, '-c', STRESS_SCRIPT])}",
+        "tasks:",
+        "  - id: probe",
+        "    title: Probe",
+        "    prompt: run",
+        "    verification:",
+        "      - id: exists",
+        f"        command: {verify_cmd}",
+        "        required: true",
+    ]
+    path = tmp_path / "stress.yaml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return load_config(path)
+
+
+async def test_parallel_repeated_runs_get_distinct_clean_profiles(repo, tmp_path):
+    cfg = make_stress_cfg(tmp_path)
+    state_root = tmp_path / ".agentdiff"
+    result = await run_experiment(cfg, repo, state_root=state_root)
+    store = Repository(state_root / "state.db")
+    runs = store.get_runs(result["experiment_id"])
+    assert len(runs) == 4
+    assert all(r["status"] == "succeeded" for r in runs), [r["status"] for r in runs]
+
+    homes = set()
+    for run in runs:
+        patch = (Path(run["run_dir"]) / "changes.patch").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        added = [l[1:] for l in patch.splitlines() if l.startswith("+") and not l.startswith("+++")]
+        home_line = next(l for l in added if "agentdiff-profile" in l)
+        homes.add(home_line)
+        # profile dir removed after the run, sentinel inside it gone too
+        assert not (Path(run["run_dir"]) / "agentdiff-profile").exists()
+    # every run (variant x repeat) had its OWN profile directory
+    assert len(homes) == 4
+    # and nothing leaked into the real host home
+    assert not (Path.home() / "agentdiff-sentinel.txt").exists()
+
+
+async def test_isolation_env_reaches_evaluation(repo, tmp_path):
+    verify = json.dumps(
+        sys.executable
+        + " -c \"import os; assert 'agentdiff-profile' in os.environ.get('USERPROFILE', '')\""
+    )
+    text = f"""
+version: 1
+benchmark:
+  name: eval-env
+execution:
+  sandbox: local
+  isolate_profile: true
+  timeout_seconds: 60
+variants:
+  only:
+    agent: generic
+    extra:
+      command: {json.dumps([sys.executable, "-c", SCRIPT])}
+tasks:
+  - id: probe
+    title: Probe
+    prompt: run
+    verification:
+      - id: envcheck
+        command: {verify}
+        required: true
+"""
+    path = tmp_path / "evalenv.yaml"
+    path.write_text(text, encoding="utf-8")
+    cfg = load_config(path)
+    _run, _dir, _patch = await run_and_read_patch(repo, tmp_path, cfg)
+    # run_and_read_patch asserts succeeded, which requires the env check to pass
+
+
+async def test_variant_env_wins_over_profile_defaults(repo, tmp_path):
+    text = f"""
+version: 1
+benchmark:
+  name: precedence
+execution:
+  sandbox: local
+  isolate_profile: true
+  timeout_seconds: 60
+variants:
+  only:
+    agent: generic
+    env:
+      HOME: variant-wins-marker
+    extra:
+      command: {json.dumps([sys.executable, "-c", SCRIPT])}
+tasks:
+  - id: probe
+    title: Probe
+    prompt: run
+    verification:
+      - id: exists
+        command: {json.dumps(sys.executable + ' -c "import pathlib; assert pathlib.Path(chr(112)+chr(114)+chr(111)+chr(98)+chr(101)+chr(46)+chr(116)+chr(120)+chr(116)).exists()"')}
+        required: true
+"""
+    path = tmp_path / "prec.yaml"
+    path.write_text(text, encoding="utf-8")
+    cfg = load_config(path)
+    _run, _dir, patch = await run_and_read_patch(repo, tmp_path, cfg)
+    assert "HOME=variant-wins-marker" in patch
+
+
 def test_docker_with_isolate_profile_rejected(tmp_path):
     text = """
 version: 1

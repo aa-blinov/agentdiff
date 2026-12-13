@@ -10,25 +10,45 @@ from pathlib import Path
 
 
 def remove_tree(path: Path) -> None:
-    """Delete a tree even when extracted files are read-only (Windows git objects)."""
+    """Delete a tree even when extracted files are read-only (Windows git objects).
+
+    Implemented by hand because `shutil.rmtree`'s error handler differs across
+    versions: `onexc` needs 3.12+, and on 3.11 `ignore_errors=True` suppresses
+    the `onerror` callback that made read-only files removable.
+    """
     p = Path(path)
     if not p.exists():
         return
 
-    def _retry(func, target, _exc):
+    def _chmod(target: Path) -> None:
         try:
             os.chmod(target, stat.S_IRWXU)
         except OSError:
             pass
-        try:
-            func(target)
-        except OSError:
-            pass
 
+    for root, dirs, files in os.walk(p, topdown=False):
+        for name in files:
+            fp = Path(root) / name
+            _chmod(fp)
+            try:
+                fp.unlink()
+            except OSError:
+                pass
+        for name in dirs:
+            dp = Path(root) / name
+            _chmod(dp)
+            try:
+                if dp.is_symlink():
+                    dp.unlink()
+                else:
+                    dp.rmdir()
+            except OSError:
+                pass
+    _chmod(p)
     try:
-        shutil.rmtree(p, onexc=_retry)  # Python >=3.12
-    except TypeError:  # Python 3.11 fallback
-        shutil.rmtree(p, onerror=lambda f, t, e: _retry(f, t, e), ignore_errors=True)
+        p.rmdir()
+    except OSError:
+        pass
     if p.exists():
         shutil.rmtree(p, ignore_errors=True)
 
