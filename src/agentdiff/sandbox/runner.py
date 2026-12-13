@@ -203,7 +203,6 @@ class DockerRunner:
             *self.cli,
             "run",
             "--rm",
-            "-i",
             "--network",
             self._network(),
             "--security-opt",

@@ -1,0 +1,42 @@
+version: 1
+benchmark:
+  name: skill-pdf
+execution:
+  sandbox: docker
+  provision_skills_to_profile: true
+  repeats: 1
+  parallelism: 1
+  timeout_seconds: 900
+sandbox:
+  image: agentdiff-opencode:local
+  memory: 4g
+  cpus: 2
+  network:
+    mode: unrestricted
+variants:
+  baseline:
+    agent: opencode
+    model: opencode-go/muse-ember-1.1-free
+    env:
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY}
+  candidate:
+    agent: opencode
+    model: opencode-go/muse-ember-1.1-free
+    env:
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY}
+    skills:
+      - C:/Users/justcomex/AppData/Local/Temp/opencode/skill-chart/skills/pdf
+tasks:
+  - id: task
+    title: "Create report.pdf from data.csv"
+    prompt: |
+      Create report.pdf: a one-page Q3 sales report from data.csv with a per-region revenue table and the grand total (31500). Title the report 'Q3 Sales Report'. Also save the deliverable the task asks for. If skill instruction files (SKILL.md) exist in this workspace or your profile home (~/.agents/skills), follow them.
+    verification:
+      - id: check
+        command: node _eval.js
+        required: true
+    eval_files:
+      _eval.js: C:/Users/justcomex/AppData/Local/Temp/opencode/skill-chart/cases/pdf/checkers/eval.js
+    timeout_seconds: 900
+report:
+  formats: [json]

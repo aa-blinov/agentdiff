@@ -1,4 +1,4 @@
-# Popular skills, measured (top shortlist, first three)
+# Popular skills, measured (top-10 shortlist, all ten)
 
 Ten of the most-starred skill repositories on GitHub were shortlisted by stars at
 measurement time. Three were measured end to end in this batch; the first batch
@@ -19,6 +19,34 @@ quota allows.
 | accessibility-engineering | addyosmani/agent-skills | 124,454 |
 | humanizer | blader/humanizer | 80,105 |
 | hallmark | Nutlope/hallmark | 69,879 |
+
+## Full results (all ten)
+
+First three were measured via OpenRouter; the remaining seven via Opencode Go
+(the free OpenRouter quota died mid-batch and runs hung with zero events until
+the timeout; that failure mode is recorded, not hidden). Caveman reuses its
+earlier Docker run (`examples/skill-comparison-caveman`).
+
+| Skill | Task | Baseline | Candidate | Output tokens base to cand | Ratio | Total tokens base to cand |
+|---|---|---|---|---|---|---|
+| tdd | implement `add`/`clamp` | pass | pass | 1,337 to 2,294 | 1.72x | 67,927 to 137,990 |
+| systematic-debugging | fix `totalWithTax` | pass | pass | 1,447 to 1,943 | 1.34x | 104,525 to 158,764 |
+| benchmark-methodology | write a RAG benchmark plan | pass | pass | 11,015 to 10,127 | 0.92x | 193,191 to 173,194 |
+| pdf | create `report.pdf` from CSV | pass | pass | 2,487 to 5,127 | 2.06x | 97,312 to 349,381 |
+| ui-ux-pro-max | landing page for PulseBoard | pass | pass | 14,760 to 24,905 | 1.69x | 99,309 to 842,514 |
+| taste-skill | landing page for a bakery | pass | error | 8,161 to 10,154 | 1.24x | 133,376 to 1,149,242 |
+| caveman (chat, earlier run) | detailed HTTP explanation | pass (2/2) | pass (2/2) | 12,011 to 6,450 | 0.54x | 114,368 to 172,266 |
+| accessibility-engineering | fix a11y in a signup form | pass | pass | 1,533 to 2,650 | 1.73x | 61,350 to 219,022 |
+| humanizer | de-corporate a paragraph | pass | pass | 880 to 1,154 | 1.31x | 41,968 to 108,851 |
+| hallmark | landing page for a roastery | pass | pass | 14,096 to 12,709 | 0.90x | 140,304 to 1,413,411 |
+
+Nine of ten pass on both sides. Output-token ratios above 1.0 everywhere except
+caveman (0.54x), benchmark-methodology (0.92x) and hallmark (0.90x); total tokens
+grow in almost every case because skill loading is paid in input tokens. The
+taste-skill candidate run ended in an error (the skill asked for web search,
+which headless runs cannot answer); its earlier attempt timed out after 12.6M
+tokens. Both outcomes are shown as measured. One run per cell: indicative, not
+verdicts.
 
 ## Measured results (Docker, clean pinned image, repeats = 1)
 
