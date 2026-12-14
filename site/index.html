@@ -304,8 +304,8 @@
 
   <section id="evidence">
     <hr class="sec-rule">
-    <h2>Evidence: a real skill, measured twice</h2>
-    <p class="lede">The skill is <strong>humanizer-ru</strong> v3.32.0 (real <code>SKILL.md</code> plus its scanner), tested on a bureaucratic announcement that had to become plain Russian with every fact intact. The skill's own scanner scored the source <strong>26/100</strong>. Checker and setup: <a href="https://github.com/aa-blinov/agentdiff/tree/main/examples/skill-comparison-real">examples/skill-comparison-real</a>.</p>
+    <h2>One skill, three runs, one uncomfortable result</h2>
+    <p class="lede">The skill is <strong>humanizer-ru</strong> v3.32.0, a real file-plus-scanner skill. Task: take a bureaucratic Russian announcement and rewrite it in plain language with every fact intact. The skill's own scanner scored the source <strong>26/100</strong>, and the rewritten outputs scored 92 to 99. Three runs are shown: first with the host profile shared (the baseline could see the globally installed skill), then isolated, then in Docker. Checker and setup: <a href="https://github.com/aa-blinov/agentdiff/tree/main/examples/skill-comparison-real">examples/skill-comparison-real</a>.</p>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Evidence table, scrollable">
     <table>
       <thead><tr><th>Experiment</th><th>Baseline, no skill</th><th>Candidate, with skill</th><th class="num">Scanner, in / out</th></tr></thead>
@@ -316,7 +316,7 @@
       </tbody>
     </table>
     </div>
-    <p class="lede" style="margin-top:18px">Read it plainly: the model already rewrites cleanly without the skill, so the measured effect of the skill on this task is mostly cost: two to eight times the wall time depending on the run. The first experiment also exposed a leak worth knowing about: the local sandbox shares your home directory, so a globally installed skill can reach the “baseline”. The isolated rerun (empty <code>USERPROFILE</code>) is the clean A/B. AgentDiff ships the numbers either way, including the timeout. The third row is the same discipline in Docker: clean pinned harness image, per-run provisioned profile, credentials from the host only through the environment allowlist.</p>
+    <p class="lede" style="margin-top:18px">What to take from these rows. Without the skill the model already rewrites cleanly, so there is no quality gap to close; the skill mainly costs time and tokens. The first row is tainted: local mode shared the host home directory, so the baseline could reach the globally installed skill. The second row fixes that with an isolated profile. The third row runs the same comparison in Docker, where the profile is provisioned per run and credentials arrive only through the environment. AgentDiff reports all three rows, including the first flawed one, because hiding it would be the marketing move.</p>
   </section>
 
   <section id="science">
