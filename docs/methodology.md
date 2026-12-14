@@ -64,7 +64,11 @@ never the gold patch. `--validate` performs fail-to-pass validation (check fails
 parent, passes at the fix commit) in throwaway copies; unvalidated candidates are marked
 `unverified`. Nothing is written to disk unless `--output DIR` is given.
 
-## Scientific foundations
+## Sources behind the design choices
+
+Only methods actually implemented in the harness are listed. For each one, the
+specific function and its tests are named so the claim can be checked in code.
+The landing page shows four of these; full references are kept here.
 
 1. Jimenez, C. E. et al. "SWE-bench: Can Language Models Resolve Real-World GitHub
    Issues?" ICLR 2024; arXiv:2310.06770. — Tasks built from real GitHub issues and PRs

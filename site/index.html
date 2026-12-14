@@ -321,42 +321,27 @@
 
   <section id="science">
     <hr class="sec-rule">
-    <h2>Scientific foundations</h2>
-    <p class="lede">AgentDiff is not a new idea; it is standard evaluation practice applied to coding agents. Each design decision below traces to published work:</p>
+    <h2>Where the rules come from</h2>
+    <p class="lede">Four choices in AgentDiff are not ours. Each is a published practice, and each has a test in this repository you can read. This is not a literature review: methods the harness does not use are not listed.</p>
     <ol class="refs">
       <li>
-        <span><span class="cite">Jimenez, C. E. et al. “SWE-bench: Can Language Models Resolve Real-World GitHub Issues?”</span> <span class="venue">ICLR 2024; arXiv:2310.06770.</span>
-        <span class="use">Real GitHub issues and pull requests become tasks; fail-to-pass tests define success. AgentDiff’s <code>discover</code> builds tasks the same way, and every check is an objective test rather than a judgement call. <a href="https://arxiv.org/abs/2310.06770">arXiv</a></span></span>
+        <span><span class="cite">Jimenez et al., SWE-bench (ICLR 2024)</span> <span class="venue">arXiv:2310.06770.</span>
+        <span class="use">Idea: a task is solved when the tests pass, not when a judge likes the answer. In code: hidden checks are overlaid after the agent finishes and its diff is captured, in <code>orchestrator/engine.py</code>. Test: <code>tests/unit/test_sandbox_eval.py</code>. <a href="https://arxiv.org/abs/2310.06770">Paper</a></span></span>
       </li>
       <li>
-        <span><span class="cite">Chen, M. et al. “Evaluating Large Language Models Trained on Code.”</span> <span class="venue">arXiv:2107.03374, 2021 (HumanEval).</span>
-        <span class="use">Correctness is execution against unit tests, estimated over repeated samples. AgentDiff repeats each task×variant and reports the observed rates with their denominators. <a href="https://arxiv.org/abs/2107.03374">arXiv</a></span></span>
+        <span><span class="cite">Wilson, Probable Inference (JASA 1927)</span> <span class="venue">22(158):209–212.</span>
+        <span class="use">Idea: a proportion interval must stay inside 0 and 1 when the sample is small. In code: <code>metrics/stats.py</code>, <code>wilson_interval</code>. Tests: hand-computed in <code>test_stats_rigor.py</code>, boundary properties in <code>test_stats_properties.py</code>. <a href="https://www.jhanley.biostat.mcgill.ca/c607/ch08/wilson_jasa_1927.pdf">Paper (PDF)</a></span></span>
       </li>
       <li>
-        <span><span class="cite">Wilson, E. B. “Probable Inference, the Law of Succession, and Statistical Inference.”</span> <span class="venue">Journal of the American Statistical Association, 1927.</span>
-        <span class="use">The Wilson score interval for a binomial proportion (JASA 22(158):209–212): short intervals behave badly at small n, Wilson’s does not. Every success rate in an AgentDiff report carries this 95% interval. <a href="https://www.jhanley.biostat.mcgill.ca/c607/ch08/wilson_jasa_1927.pdf">Paper (PDF)</a> <span class="doi">doi:10.1080/01621459.1927.10502953</span></span></span>
+        <span><span class="cite">Dietterich, Approximate Statistical Tests (Neural Computation 1998)</span> <span class="venue">10(7):1895–1923.</span>
+        <span class="use">Idea: comparing variants on the same tasks requires a paired design. In code: runs are paired by task id and the report withholds a superiority claim below three paired tasks. Test: <code>tests/unit/test_stats_rigor.py</code>. <a href="https://web.engr.oregonstate.edu/~tgd/publications/dietterich-approximate-statistical-tests-nc1998.pdf">Paper (PDF)</a></span></span>
       </li>
       <li>
-        <span><span class="cite">Dietterich, T. G. “Approximate Statistical Tests for Comparing Supervised Classification Learning Algorithms.”</span> <span class="venue">Neural Computation 10(7):1895–1923, 1998.</span>
-        <span class="use">Paired comparisons need paired tests, and most textbook tests misstate variance on resampled data. AgentDiff therefore compares variants paired by task and refuses a superiority claim below three paired tasks. <a href="https://web.engr.oregonstate.edu/~tgd/publications/dietterich-approximate-statistical-tests-nc1998.pdf">Paper (PDF)</a> <span class="doi">doi:10.1162/089976698300017197</span></span></span>
-      </li>
-      <li>
-        <span><span class="cite">Georges, A., Buytaert, D. &amp; Eeckhout, L. “Statistically Rigorous Java Performance Evaluation.”</span> <span class="venue">ACM SIGPLAN Notices 42(10):57–76, 2007.</span>
-        <span class="use">Benchmarking folklore from systems research: warm up, repeat, report medians and intervals, never a single run. AgentDiff applies the same discipline to agent runs: repeats, medians, p95, and wall-clock split into setup/agent/evaluation. <a href="https://buytaert.net/files/oopsla07-georges.pdf">Paper (PDF)</a> <span class="doi">doi:10.1145/1297105.1297033</span></span></span>
-      </li>
-      <li>
-        <span><span class="cite">McNemar, Q. “Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages.”</span> <span class="venue">Psychometrika 12(2):153–157, 1947.</span>
-        <span class="use">The exact test for paired binary outcomes. AgentDiff reports its two-sided p-value on discordant pairs for single-run comparisons instead of applying an unpaired test to paired data. <span class="doi">doi:10.1007/BF02295996</span></span></span>
-      </li>
-      <li>
-        <span><span class="cite">Holm, S. “A Simple Sequentially Rejective Multiple Test Procedure.”</span> <span class="venue">Scandinavian Journal of Statistics 6(2):65–70, 1979.</span>
-        <span class="use">Family-wise error control without assuming independence. Used when several tasks or gates are tested in one experiment. <span class="doi">JSTOR 4615733</span></span></span>
-      </li>
-      <li>
-        <span><span class="cite">Efron, B. &amp; Tibshirani, R. J. “An Introduction to the Bootstrap.”</span> <span class="venue">Chapman &amp; Hall, 1993.</span>
-        <span class="use">Resampling for intervals without a closed form. With repeats, AgentDiff bootstraps over tasks (2000 resamples, fixed seed) so repeats are not miscounted as independent observations. <span class="doi">doi:10.1201/9780429246593</span></span></span>
+        <span><span class="cite">McNemar, Note on Correlated Proportions (Psychometrika 1947)</span> <span class="venue">12(2):153–157.</span>
+        <span class="use">Idea: for paired pass/fail results, test the discordant pairs exactly instead of using an unpaired approximation. In code: <code>mcnemar_exact</code> in <code>metrics/stats.py</code>, reported p-value in every summary. Tests: known values in <code>test_stats_rigor.py</code>, symmetry and bounds in <code>test_stats_properties.py</code>. <span class="doi">doi:10.1007/BF02295996</span></span></span>
       </li>
     </ol>
+    <p class="lede" style="margin-top:14px">Repeats, bootstrap intervals and multiple-testing correction follow Georges et al. (2007), Efron and Tibshirani (1993) and Holm (1979). Full citations are in <a href="https://github.com/aa-blinov/agentdiff/blob/main/docs/methodology.md">docs/methodology.md</a>.</p>
   </section>
 
 
