@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 from agentdiff.domain.models import Check, CheckResult
-from agentdiff.sandbox.local import changed_files
+from agentdiff.sandbox.workspace import changed_files
 
 _TAIL = 4000
 
@@ -15,10 +15,9 @@ def _tail(text: str) -> str:
 
 
 def _run_command_check(ws: Path, check, env: dict | None, runner=None) -> CheckResult:
-    from agentdiff.sandbox.runner import LocalRunner
-
+    if runner is None:
+        raise RuntimeError("command checks require a docker runner: checks never run on the host")
     started = time.time()
-    runner = runner or LocalRunner()
     result = runner.run_shell(check.command, ws, check.timeout_seconds or 600, env)
     return CheckResult(
         id=check.id,
@@ -28,6 +27,7 @@ def _run_command_check(ws: Path, check, env: dict | None, runner=None) -> CheckR
         exit_code=None if result.timed_out else result.returncode,
         output_tail=_tail(result.output),
         duration_seconds=round(time.time() - started, 3),
+        role=getattr(check, "role", "general"),
     )
 
 
@@ -59,6 +59,7 @@ def _run_file_check(ws: Path, check) -> CheckResult:
         required=check.required,
         output_tail=detail,
         duration_seconds=round(time.time() - started, 3),
+        role=getattr(check, "role", "general"),
     )
 
 
@@ -90,6 +91,7 @@ def _run_git_diff_check(ws: Path, check) -> CheckResult:
         required=check.required,
         output_tail="; ".join(problems) if problems else "no forbidden changes",
         duration_seconds=round(time.time() - started, 3),
+        role=getattr(check, "role", "general"),
     )
 
 

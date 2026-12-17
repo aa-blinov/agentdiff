@@ -4,7 +4,6 @@ benchmark:
   description: caveman in a clean container harness, profile provisioned per variant
 
 execution:
-  sandbox: docker
   provision_skills_to_profile: true
   repeats: 2
   parallelism: 1
@@ -47,6 +46,7 @@ tasks:
       - id: facts
         command: node _eval_facts.js answer.txt
         required: true
+        role: fail_to_pass
     eval_files:
       _eval_facts.js: C:/Users/justcomex/AppData/Local/Temp/opencode/caveman-test/check_facts.js
     timeout_seconds: 600

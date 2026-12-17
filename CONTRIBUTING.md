@@ -6,7 +6,7 @@ AgentDiff is developed test-first: failing test → implementation → green sui
 
 ```bash
 uv sync --extra dev
-uv run pytest -q            # full suite (unit + integration + e2e; fake adapter only)
+uv run pytest -q            # full suite (unit + integration + e2e; Docker suites skip without a daemon)
 uv run ruff check src tests
 ```
 

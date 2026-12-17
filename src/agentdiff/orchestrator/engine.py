@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 import subprocess
+import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,7 +22,7 @@ from agentdiff.agents.base import (
     validate_variant_capabilities,
 )
 from agentdiff.config.schema import BenchmarkConfig, expand_env, plan_matrix
-from agentdiff.domain.models import PlanEntry, RunStatus
+from agentdiff.domain.models import AgentVariant, PlanEntry, RunStatus
 from agentdiff.evaluation.engine import checks_passed, evaluate_workspace
 from agentdiff.events.model import EventWriter, read_events
 from agentdiff.metrics.collector import (
@@ -30,13 +31,21 @@ from agentdiff.metrics.collector import (
     estimate_cost_usd,
     reported_cost_usd,
 )
+from agentdiff.metrics.stats import planning_mde_pp
 from agentdiff.orchestrator.budget import BudgetTracker
-from agentdiff.sandbox.local import capture_diff, overlay_files, prepare_workspace, remove_tree
+from agentdiff.sandbox.workspace import (
+    capture_diff,
+    is_test_path,
+    overlay_files,
+    prepare_workspace,
+    remove_tree,
+    restore_test_files,
+)
 from agentdiff.security.redact import redact, redact_obj
 from agentdiff.storage.repository import Repository, utc_now
 
 if TYPE_CHECKING:
-    from agentdiff.sandbox.runner import DockerRunner, LocalRunner
+    from agentdiff.sandbox.runner import DockerRunner
 
 TERMINAL_STATUSES = {
     RunStatus.SUCCEEDED.value,
@@ -117,10 +126,8 @@ def build_runner(
     workspace: Path,
     variant,
     profile_dir: Path | None = None,
-) -> LocalRunner | DockerRunner | None:
-    """Return a DockerRunner for docker sandboxes, None for local execution."""
-    if cfg.execution.sandbox != "docker":
-        return None
+) -> DockerRunner:
+    """Build the per-run Docker runner. Agents never run on the host."""
     from agentdiff.sandbox.runner import DockerRunner
 
     return DockerRunner(
@@ -170,15 +177,11 @@ def _run_setup_commands(
     workspace: Path,
     commands: list[str],
     timeout: int,
-    runner=None,
-    env: dict[str, str] | None = None,
+    runner,
 ) -> tuple[float, str | None]:
-    from agentdiff.sandbox.runner import LocalRunner
-
     started = time.time()
-    runner = runner or LocalRunner()
     for cmd in commands:
-        result = runner.run_shell(cmd, workspace, timeout, env)
+        result = runner.run_shell(cmd, workspace, timeout, None)
         if result.timed_out:
             return round(time.time() - started, 3), f"setup command timed out: {cmd}"
         if result.returncode != 0:
@@ -266,33 +269,15 @@ def _execute_one(
                 },
             )
         )
-        if cfg.execution.sandbox == "local":
-            writer.write(
-                AgentEvent(
-                    event_type="warning",
-                    source="agentdiff",
-                    payload={
-                        "message": (
-                            "local sandbox: the agent runs on the host with your "
-                            "environment; this is not a security boundary "
-                            "(use execution.sandbox: docker)"
-                        )
-                    },
-                )
-            )
         # --- sandbox preparation (failure here is NOT the agent's fault) ---
         runner = None
         try:
             workspace_info = prepare_workspace(source, workspace, base_commit=task.base_commit)
-            want_profile = (
-                cfg.execution.isolate_profile
-                or cfg.execution.provision_skills_to_profile
-                or bool(variant.profile_files)
-            )
+            want_profile = cfg.execution.provision_skills_to_profile or bool(variant.profile_files)
             if want_profile:
-                # Fresh per-run home: empty, then provisioned with exactly this
-                # variant's skills/profile files. In local mode it becomes the
-                # agent's HOME; in docker it is bind-mounted at sandbox.home.
+                # Fresh per-run profile: empty, then provisioned with exactly
+                # this variant's skills/profile files. DockerRunner bind-mounts
+                # its entries into the container home (sandbox.home).
                 profile_dir = run_dir / "agentdiff-profile"
                 profile_dir.mkdir(parents=True, exist_ok=True)
                 provisioned = _provision_profile(cfg, profile_dir, variant, source)
@@ -300,9 +285,6 @@ def _execute_one(
                 if provisioned:
                     workspace_info["profile_skills"] = provisioned
             runner = build_runner(cfg, workspace, variant, profile_dir=profile_dir)
-            if runner is None and profile_dir is not None:
-                defaults = {"HOME": str(profile_dir), "USERPROFILE": str(profile_dir)}
-                env_extra = {**defaults, **env_extra}
             setup_cmds = list(task.setup_commands) + list(cfg.sandbox.setup)
             if setup_cmds:
                 setup_seconds, setup_err = _run_setup_commands(
@@ -310,7 +292,6 @@ def _execute_one(
                     setup_cmds,
                     timeout,
                     runner,
-                    None if runner is not None else env_extra,
                 )
                 if setup_err:
                     raise RuntimeError(f"sandbox preparation failed: {setup_err}")
@@ -389,6 +370,21 @@ def _execute_one(
         except Exception:
             patch = ""
 
+        # Scrub agent edits to test files before evaluation (the captured
+        # patch above still records them). Hidden eval_files overlay next.
+        if cfg.execution.scrub_test_edits and patch:
+            try:
+                changed = _changed_files_from_patch(patch)
+                test_paths = [
+                    p for p in changed if is_test_path(p) and p not in (task.eval_files or {})
+                ]
+                if test_paths:
+                    scrubbed = restore_test_files(workspace, test_paths)
+                    if scrubbed:
+                        workspace_info["scrubbed_test_files"] = scrubbed
+            except Exception:
+                pass
+
         if isinstance(agent_error, AgentTimeoutError):
             status = RunStatus.TIMEOUT.value
             error_message = redact(str(agent_error))
@@ -406,7 +402,7 @@ def _execute_one(
                 checks = evaluate_workspace(  # type: ignore[arg-type]
                     workspace,
                     task.verification,
-                    env=None if runner is not None else env_extra,
+                    env=None,
                     runner=runner,
                 )
             except Exception as exc:
@@ -592,6 +588,15 @@ def _write_manifest(cfg, source, exp_id, exp_dir, plan) -> dict:
         },
         "config": _manifest_config(cfg),
         "plan": [p.model_dump() for p in plan],
+        "design": {
+            "paired_tasks_planned": len(cfg.tasks),
+            "repeats": cfg.execution.repeats,
+            "planning_mde_pp_conservative": planning_mde_pp(len(cfg.tasks)),
+            "planning_note": (
+                "assumed per-task delta SD 50 pp, alpha 0.05, power 0.8; "
+                "repeats do not replace paired tasks"
+            ),
+        },
         "adapters": adapters_info,
     }
     exp_dir.mkdir(parents=True, exist_ok=True)
@@ -751,6 +756,179 @@ async def run_experiment(
         "experiment_dir": str(exp_dir),
         "state_root": str(state_root),
     }
+
+
+def _apply_patch_file(workspace: Path, patch_path: Path) -> str | None:
+    proc = subprocess.run(
+        ["git", "-C", str(workspace), "apply", "--whitespace=nowarn", str(patch_path)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    if proc.returncode != 0:
+        return redact((proc.stderr or proc.stdout or "git apply failed").strip()[-1000:])
+    return None
+
+
+def validate_task_controls(cfg: BenchmarkConfig, source_root: Path, repeats: int = 2) -> dict:
+    """SWE-bench-style control validation for every task (no agent runs).
+
+    For each task, throwaway workspaces are prepared in Docker and the task's
+    own checks are executed under three controls, each repeated `repeats`
+    times (default 2, so a flaky check that flips between runs is caught
+    instead of landing in a basket by luck):
+    - base: every fail_to_pass check must FAIL and every pass_to_pass check
+      must PASS at base_commit in every repeat (with hidden eval_files);
+    - reference (only if task.reference_patch set): every required check
+      must pass after applying the reference patch in every repeat;
+    - faulty (only if task.faulty_patch set, requires reference_patch): at
+      least one fail_to_pass check must fail after reference+faulty patches
+      in every repeat (the faulty variant must never survive the suite).
+    Returns {"ok": bool, "tasks": [{task_id, ok, problems, checks}]} where
+    checks maps control name -> [{id, role, passed, passed_repeats}] with
+    `passed` meaning "passed in every repeat". A task with no fail_to_pass
+    check declared is reported as a problem.
+    """
+    source = Path(source_root)
+    dummy_variant = AgentVariant(agent="fake")
+    task_results: list[dict] = []
+
+    def run_control_once(task, label: str, patches: list[str]) -> tuple[list, str | None]:
+        tmp = Path(tempfile.mkdtemp(prefix=f"agentdiff-control-{label}-"))
+        workspace = tmp / "ws"
+        try:
+            prepare_workspace(source, workspace, base_commit=task.base_commit)
+            runner = build_runner(cfg, workspace, dummy_variant, profile_dir=None)
+            timeout = task.timeout_seconds or cfg.execution.timeout_seconds
+            setup_cmds = list(task.setup_commands) + list(cfg.sandbox.setup)
+            if setup_cmds:
+                _secs, err = _run_setup_commands(workspace, setup_cmds, timeout, runner)
+                if err:
+                    return [], f"setup failed: {err}"
+            for patch_rel in patches:
+                err = _apply_patch_file(workspace, _resolve(source, patch_rel))
+                if err:
+                    return [], f"patch {patch_rel} did not apply: {err}"
+            if task.eval_files:
+                overlay_files(
+                    workspace, {d: str(_resolve(source, s)) for d, s in task.eval_files.items()}
+                )
+            checks = evaluate_workspace(  # type: ignore[arg-type]
+                workspace, task.verification, env=None, runner=runner
+            )
+            return list(checks), None
+        except Exception as exc:
+            return [], redact(str(exc))
+        finally:
+            remove_tree(tmp)
+
+    def run_control(task, label: str, patches: list[str]) -> tuple[list[list], str | None]:
+        all_results: list[list] = []
+        for repeat_index in range(max(1, repeats)):
+            checks, err = run_control_once(task, f"{label}-{repeat_index}", patches)
+            if err:
+                return [], err
+            all_results.append(checks)
+        return all_results, None
+
+    def aggregate(task, all_results: list[list]) -> list[dict]:
+        entries: list[dict] = []
+        for check in task.verification:
+            outs = [
+                next(c.passed for c in reps if c.id == check.id)
+                for reps in all_results
+                if any(c.id == check.id for c in reps)
+            ]
+            entries.append(
+                {
+                    "id": check.id,
+                    "role": getattr(check, "role", "general"),
+                    "passed": all(outs) if outs else False,
+                    "passed_repeats": f"{sum(outs)}/{len(outs)}",
+                }
+            )
+        return entries
+
+    def outcomes(all_results: list[list], check_id: str) -> list[bool]:
+        return [
+            next(c.passed for c in reps if c.id == check_id)
+            for reps in all_results
+            if any(c.id == check_id for c in reps)
+        ]
+
+    for task in cfg.tasks:
+        problems: list[str] = []
+        controls: dict[str, list[dict]] = {}
+        f2p_ids = [
+            c.id for c in task.verification if getattr(c, "role", "general") == "fail_to_pass"
+        ]
+        if not f2p_ids:
+            problems.append("no fail_to_pass check declared")
+
+        base_results, err = run_control(task, "base", [])
+        if err:
+            problems.append(f"base control failed to run: {err}")
+        else:
+            controls["base"] = aggregate(task, base_results)
+            for cid in f2p_ids:
+                outs = outcomes(base_results, cid)
+                if any(outs):
+                    problems.append(
+                        f"fail_to_pass check '{cid}' passes at base_commit in "
+                        f"{sum(outs)}/{len(outs)} runs (must fail every time)"
+                    )
+            for c in task.verification:
+                if getattr(c, "role", "general") == "pass_to_pass":
+                    outs = outcomes(base_results, c.id)
+                    if outs and not all(outs):
+                        problems.append(
+                            f"pass_to_pass check '{c.id}' fails at base_commit in "
+                            f"{len(outs) - sum(outs)}/{len(outs)} runs (must pass every time)"
+                        )
+
+        if task.reference_patch:
+            ref_results, err = run_control(task, "reference", [task.reference_patch])
+            if err:
+                problems.append(f"reference control failed to run: {err}")
+            else:
+                controls["reference"] = aggregate(task, ref_results)
+                agg_by_id = {e["id"]: e for e in controls["reference"]}
+                failed = [
+                    c.id
+                    for c in task.verification
+                    if c.required and not agg_by_id.get(c.id, {}).get("passed", False)
+                ]
+                if failed:
+                    problems.append(
+                        "reference_patch does not pass required checks: " + ", ".join(failed)
+                    )
+        if task.faulty_patch:
+            faulty_results, err = run_control(
+                task, "faulty", [p for p in (task.reference_patch, task.faulty_patch) if p]
+            )
+            if err:
+                problems.append(f"faulty control failed to run: {err}")
+            else:
+                controls["faulty"] = aggregate(task, faulty_results)
+                survived = [
+                    idx
+                    for idx, reps in enumerate(faulty_results)
+                    if f2p_ids
+                    and all(next(c.passed for c in reps if c.id == cid) for cid in f2p_ids)
+                ]
+                if survived:
+                    problems.append(
+                        "faulty_patch survived all fail_to_pass checks in "
+                        f"repeat(s) {survived} (suite too weak)"
+                    )
+
+        task_results.append(
+            {"task_id": task.id, "ok": not problems, "problems": problems, "checks": controls}
+        )
+
+    return {"ok": all(t["ok"] for t in task_results), "tasks": task_results}
 
 
 async def resume_experiment(

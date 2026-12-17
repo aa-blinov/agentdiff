@@ -8,19 +8,28 @@ benchmark:
 #                        (e.g. ~/.agents/skills/humanizer-ru on the test machine)
 #  2. CHECKER          - absolute path to check_output.py from this example
 execution:
-  sandbox: local
+  provision_skills_to_profile: true
   repeats: 2
   parallelism: 1
   timeout_seconds: 600
+
+sandbox:
+  image: agentdiff-opencode:local
+  network:
+    mode: unrestricted
 
 variants:
   baseline:
     agent: opencode
     model: openrouter/meta/muse-ember-1.1:free
+    env:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
 
   candidate:
     agent: opencode
     model: openrouter/meta/muse-ember-1.1:free
+    env:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     skills:
       - SKILL_DIR
     config_files:
@@ -38,6 +47,7 @@ tasks:
       - id: humanizer-check
         command: python _eval_check.py output.txt
         required: true
+        role: fail_to_pass
     eval_files:
       _eval_check.py: CHECKER
     timeout_seconds: 600

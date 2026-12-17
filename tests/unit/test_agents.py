@@ -18,13 +18,14 @@ from agentdiff.domain.models import AgentVariant
 from agentdiff.metrics.collector import aggregate_tokens, collect_usages
 
 
-def ctx(tmp_path, timeout=10):
+def ctx(tmp_path, timeout=10, runner=None):
     return RunContext(
         run_id="run_1",
         workspace=tmp_path,
         prompt="Fix the bug",
         timeout_seconds=timeout,
         project_root=tmp_path,
+        runner=runner,
     )
 
 
@@ -261,7 +262,7 @@ def test_generic_without_command_rejected(tmp_path):
         adapter.prepare(ctx(tmp_path), v)
 
 
-def test_generic_runs_real_subprocess(tmp_path):
+def test_generic_runs_real_subprocess(tmp_path, host_runner):
     import sys
 
     adapter = GenericCliAdapter()
@@ -270,15 +271,15 @@ def test_generic_runs_real_subprocess(tmp_path):
         agent="generic",
         extra={"command": [sys.executable, "-c", script]},
     )
-    prepared = adapter.prepare(ctx(tmp_path), v)
-    events = list(adapter.execute(ctx(tmp_path), prepared))
-    result = adapter.finalize(ctx(tmp_path), prepared)
+    prepared = adapter.prepare(ctx(tmp_path, runner=host_runner), v)
+    events = list(adapter.execute(ctx(tmp_path, runner=host_runner), prepared))
+    result = adapter.finalize(ctx(tmp_path, runner=host_runner), prepared)
     assert result.exit_code == 0
     assert (tmp_path / "out.txt").read_text() == "ran"
     assert events  # at least raw/agent events collected (may be empty stdout)
 
 
-def test_generic_handles_utf8_output_on_non_utf8_locale(tmp_path):
+def test_generic_handles_utf8_output_on_non_utf8_locale(tmp_path, host_runner):
     # Regression (real smoke): Russian Windows default encoding is cp1251, while
     # coding-agent CLIs emit UTF-8. Decoding stdout with the locale encoding killed
     # the reader thread and turned runs into timeouts.
@@ -287,15 +288,15 @@ def test_generic_handles_utf8_output_on_non_utf8_locale(tmp_path):
     adapter = GenericCliAdapter()
     script = "import sys; sys.stdout.buffer.write('café → ok\\n'.encode('utf-8')); sys.stdout.buffer.flush()"
     v = AgentVariant(agent="generic", extra={"command": [sys.executable, "-c", script]})
-    prepared = adapter.prepare(ctx(tmp_path), v)
-    events = list(adapter.execute(ctx(tmp_path), prepared))
-    result = adapter.finalize(ctx(tmp_path), prepared)
+    prepared = adapter.prepare(ctx(tmp_path, runner=host_runner), v)
+    events = list(adapter.execute(ctx(tmp_path, runner=host_runner), prepared))
+    result = adapter.finalize(ctx(tmp_path, runner=host_runner), prepared)
     assert result.exit_code == 0
     texts = " ".join(str(e.payload.get("text", "")) for e in events)
     assert "café" in texts
 
 
-def test_generic_nonzero_exit_is_execution_error(tmp_path):
+def test_generic_nonzero_exit_is_execution_error(tmp_path, host_runner):
     import sys
 
     from agentdiff.agents.base import AgentExecutionError
@@ -305,10 +306,25 @@ def test_generic_nonzero_exit_is_execution_error(tmp_path):
         agent="generic",
         extra={"command": [sys.executable, "-c", "raise SystemExit(7)"]},
     )
-    prepared = adapter.prepare(ctx(tmp_path), v)
-    list(adapter.execute(ctx(tmp_path), prepared))
+    prepared = adapter.prepare(ctx(tmp_path, runner=host_runner), v)
+    list(adapter.execute(ctx(tmp_path, runner=host_runner), prepared))
     with pytest.raises(AgentExecutionError):
-        adapter.finalize(ctx(tmp_path), prepared)
+        adapter.finalize(ctx(tmp_path, runner=host_runner), prepared)
+
+
+def test_generic_without_docker_runner_is_refused(tmp_path):
+    import sys
+
+    from agentdiff.agents.base import AgentExecutionError
+
+    adapter = GenericCliAdapter()
+    v = AgentVariant(
+        agent="generic",
+        extra={"command": [sys.executable, "-c", "print('should not run')"]},
+    )
+    prepared = adapter.prepare(ctx(tmp_path), v)
+    with pytest.raises(AgentExecutionError, match="docker runner is required"):
+        list(adapter.execute(ctx(tmp_path), prepared))
 
 
 def test_capability_validation_rejects_unsupported_skill(tmp_path):

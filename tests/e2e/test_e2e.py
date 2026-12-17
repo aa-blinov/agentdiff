@@ -1,10 +1,43 @@
-"""End-to-end: real CLI subprocess flow init -> run -> report -> show (TZ §27)."""
+"""End-to-end: real CLI subprocess flow init -> run -> report -> show (TZ §27).
+
+Agents run only in Docker now, so this flow is gated on a reachable daemon
+that relays container stdout (same probe as the integration tests).
+"""
 
 import json
 import subprocess
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
+
+import pytest
+
+from agentdiff.sandbox.runner import (
+    docker_available,
+    docker_streams_output,
+    resolve_docker_cli,
+)
+
+IMAGE = "python:3.12-slim"
+CLI = resolve_docker_cli()
+AVAILABLE = docker_available(CLI)
+STREAMS = docker_streams_output(IMAGE, CLI) if AVAILABLE else False
+
+pytestmark = [
+    pytest.mark.skipif(not AVAILABLE, reason="docker daemon is not available"),
+    pytest.mark.skipif(
+        not STREAMS,
+        reason=(
+            "this docker client does not relay container stdout; "
+            "set AGENTDIFF_DOCKER_CLI, e.g. 'wsl -e docker'"
+        ),
+    ),
+]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def image_present():
+    subprocess.run([*CLI, "pull", "-q", IMAGE], capture_output=True, text=True, timeout=300)
 
 
 def agentdiff_bin() -> str:
@@ -47,15 +80,16 @@ def test_full_cli_flow(tmp_path):
     r = run_cli(repo, "init")
     assert r.returncode == 0, r.stdout + r.stderr
 
-    verify = f'{sys.executable} -c "import app; assert app.add(2,3)==5"'
+    verify = 'python -c "import app; assert app.add(2,3)==5"'
     cfg_path = repo / ".agentdiff" / "benchmark.yaml"
     cfg_path.write_text(
         f"""version: 1
 benchmark:
   name: e2e-bench
 execution:
-  sandbox: local
   timeout_seconds: 30
+sandbox:
+  image: {IMAGE}
 variants:
   baseline:
     agent: fake

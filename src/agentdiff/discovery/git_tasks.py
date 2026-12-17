@@ -183,7 +183,7 @@ def validate_candidate(
 ) -> dict:
     """Fail-to-pass validation (TZ §15): the check must fail at base_commit and
     pass at the fix commit. Runs in throwaway materialized copies."""
-    from agentdiff.sandbox.local import prepare_workspace, remove_tree
+    from agentdiff.sandbox.workspace import prepare_workspace, remove_tree
 
     repo = Path(repo)
     work_root = Path(work_root)

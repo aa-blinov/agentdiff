@@ -8,7 +8,7 @@ CLI (Typer/Rich)
   -> Experiment Orchestrator (plan, budget, resume)
        -> Scheduler (asyncio semaphore + to_thread runs)
             -> Agent Adapter        (agents/)
-            -> Sandbox Provider     (sandbox/: local materialization, docker runner)
+            -> Sandbox Provider     (sandbox/: workspace materialization, docker runner)
             -> Evaluation Engine    (evaluation/)
             -> Event Collector      (events/: normalized JSONL)
             -> Metrics Collector    (metrics/: tokens, cost, stats)
@@ -22,7 +22,10 @@ Key invariants:
   copy for non-Git sources) and given a fresh single-commit history. The source `.git`
   object database is never copied, so future commits/gold patches are unreachable.
 - Verification files (`eval_files`) are overlaid **after** the agent finishes and its
-  diff is captured. Check commands come from the user's config, never from agent output.
+  diff is captured; agent edits to test files are rolled back first (the captured
+  diff still records them). Check commands come from the user's config, never from
+  agent output. `validate --controls` additionally proves a suite discriminates
+  (F2P red at base, P2P green, reference green, faulty red) before it is trusted.
 - Events are the single source of truth for tokens/cost; metrics are recomputed from
   persisted `events.jsonl`.
 - Manifests are immutable and secret-redacted (values that came from the environment

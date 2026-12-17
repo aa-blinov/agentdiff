@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,12 +30,19 @@ class MetricSource(StrEnum):
     UNAVAILABLE = "unavailable"
 
 
+CheckRole = Literal["general", "fail_to_pass", "pass_to_pass"]
+
+
 class CommandCheck(StrictModel):
     kind: str = "command"
     id: str
     command: str
     required: bool = True
     timeout_seconds: int | None = None
+    # SWE-bench-style basket: fail_to_pass checks must fail at base_commit and
+    # pass after a correct solution; pass_to_pass checks must pass in both.
+    # Validated by `agentdiff validate --controls`.
+    role: CheckRole = "general"
 
 
 class FileCheck(StrictModel):
@@ -44,6 +52,7 @@ class FileCheck(StrictModel):
     mode: str = "exists"  # exists | absent | contains | not_contains
     contains: str | None = None
     required: bool = True
+    role: CheckRole = "general"
 
 
 class GitDiffCheck(StrictModel):
@@ -52,6 +61,7 @@ class GitDiffCheck(StrictModel):
     forbidden_paths: list[str] = Field(default_factory=list)
     forbid_test_deletion: bool = False
     required: bool = True
+    role: CheckRole = "general"
 
 
 Check = CommandCheck | FileCheck | GitDiffCheck
@@ -70,6 +80,12 @@ class Task(StrictModel):
     # Files overlaid onto the workspace AFTER the agent finishes and BEFORE
     # verification (hidden tests / tamper-proof evaluator files). dest -> source path.
     eval_files: dict[str, str] = Field(default_factory=dict)
+    # Control patches used only by `agentdiff validate --controls` (never during
+    # agent runs): reference_patch is a correct solution that must turn every
+    # required check green; faulty_patch is applied on top of it and must break
+    # at least one fail_to_pass check (a mutant/discrimination control).
+    reference_patch: str | None = None
+    faulty_patch: str | None = None
 
 
 class AgentVariant(StrictModel):
@@ -83,7 +99,7 @@ class AgentVariant(StrictModel):
     # Files copied into the per-run profile home (dest relative to the profile
     # root). Use for auth files forwarded from the host, e.g.
     # ".local/share/opencode/auth.json": ~/.local/share/opencode/auth.json.
-    # Requires profile provisioning (isolate_profile in local mode, or docker).
+    # Provisioned into the per-run Docker profile home at runtime.
     profile_files: dict[str, str] = Field(default_factory=dict)
     env: dict[str, str] = Field(default_factory=dict)
     extra: dict = Field(default_factory=dict)
@@ -115,6 +131,7 @@ class CheckResult(StrictModel):
     exit_code: int | None = None
     output_tail: str = ""
     duration_seconds: float = 0.0
+    role: str = "general"
 
 
 class PlanEntry(StrictModel):

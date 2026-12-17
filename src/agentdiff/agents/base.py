@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from agentdiff.sandbox.runner import DockerRunner, LocalRunner
+    from agentdiff.sandbox.runner import DockerRunner
 
 from pydantic import BaseModel, Field
 
@@ -47,7 +47,7 @@ class RunContext:
     timeout_seconds: int = 600
     project_root: Path | None = None
     env_extra: dict[str, str] = field(default_factory=dict)
-    runner: LocalRunner | DockerRunner | None = None
+    runner: DockerRunner | None = None
 
 
 @dataclass
@@ -275,18 +275,17 @@ class BaseCliAdapter:
     def execute(self, context: RunContext, prepared: PreparedAgent) -> Iterator[AgentEvent]:
         cmd = prepared.command or self.build_command(context, prepared)
         prepared.command = cmd
-        binary = cmd[0]
-        from agentdiff.sandbox.runner import LocalRunner
-
-        if context.runner is None and shutil.which(binary) is None and not Path(binary).exists():
-            raise AgentNotInstalledError(f"agent binary not found: {binary}")
+        if context.runner is None:
+            # Agents run only inside Docker containers; never fall back to
+            # executing the agent CLI on the host.
+            raise AgentExecutionError(
+                "docker runner is required: agent commands never run on the host"
+            )
         import queue
         import threading
 
-        runner = context.runner or LocalRunner()
-        env_for_runner = context.env_extra if getattr(runner, "name", "") == "local" else {}
         started = time.time()
-        proc = runner.spawn(cmd, context.workspace, env_for_runner)
+        proc = context.runner.spawn(cmd, context.workspace, {})
         lines_q: queue.Queue[str | None] = queue.Queue()
 
         def reader() -> None:

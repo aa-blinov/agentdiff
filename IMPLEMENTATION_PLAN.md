@@ -1,5 +1,11 @@
 # AgentDiff — implementation plan (TDD)
 
+> Historical plan and verification log. The product has since moved to
+> Docker-only execution (no local/host mode), reliability controls
+> (`validate --controls`, F2P/P2P roles, test-edit scrubbing, MDE) and
+> auto-eval rounds; see `CHANGELOG.md` (Unreleased) and `docs/`. Statements
+> below about local mode describe the state at the time they were written.
+
 Verified in environment (Phase 0, 2026-12-12):
 - Python 3.14.4, uv 0.8.8, git 2.54, Docker 29.2, opencode v2.5.1, codex-cli 0.172.0. `claude` binary: absent.
 - `opencode run --format json --auto --model <provider/model> <message>` (from `--help`).

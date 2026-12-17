@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.0.0 — 2026-12-18
+
+- Skill verdict in every summary/report: one mechanical classification
+  (`HELPS`, `HURTS`, `NO RELIABLE EFFECT`, `INSUFFICIENT EVIDENCE`,
+  `UNMEASURED (ceiling effect)`) with per-criterion flips, skill-overlay
+  activation evidence and paired token/time deltas. Paired summaries also
+  carry `baseline_rate`/`candidate_rate`, an `informative` flag and a
+  ceiling/floor diagnosis.
+- Auto-eval (`agentdiff autoeval`): an agent proposes deterministic criteria,
+  only criteria that fail at base and pass on a pilot solution in every
+  stability repeat survive, and the frozen survivors are measured over
+  multiple rounds with a sign-stability verdict. `--criteria-file` skips the
+  proposal agent; `--propose-from` selects which variant proposes.
+- Repeated reliability controls (`--controls-repeats`, default 2): control
+  outcomes must be consistent across repeats, so flaky checks fail validation
+  instead of landing in a basket by luck; experiment manifests record the
+  design (planned paired tasks and conservative planning MDE).
+- Reliable-check controls: checks carry SWE-bench-style `role` fields
+  (`fail_to_pass` / `pass_to_pass`); `agentdiff validate --controls` runs
+  base/reference/faulty control workspaces in Docker (F2P must fail at base,
+  P2P must pass, `reference_patch` must pass, `faulty_patch` applied on top of
+  it must break an F2P check). Agent edits to test files are scrubbed back to
+  `base_commit` before scoring by default (`execution.scrub_test_edits`), and
+  paired summaries now report `mde_pp`, the minimum detectable delta implied
+  by the observed task variance.
+- **Breaking: removed the local/host sandbox mode.** Agents, setup commands and
+  verification commands now run only in Docker containers; `execution.sandbox`
+  and `execution.isolate_profile` config fields are gone (strict validation
+  rejects them, as it rejects `sandbox: local`), the `--sandbox` CLI flag and
+  the host `LocalRunner` are removed, and `sandbox.image` is always required.
+  Per-run profile provisioning (`provision_skills_to_profile` / `profile_files`)
+  is now unconditional Docker behaviour. The workspace-materialization helpers
+  moved from `agentdiff.sandbox.local` to `agentdiff.sandbox.workspace`.
+
 ## 1.0.0 — 2026-12-13
 
 Production-readiness release. No breaking API changes since 0.3.0; the work is

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentdiff"
-version = "1.0.0"
+version = "2.0.0"
 description = "Benchmark your coding agents. Measure what actually works."
 readme = "README.md"
 requires-python = ">=3.11"

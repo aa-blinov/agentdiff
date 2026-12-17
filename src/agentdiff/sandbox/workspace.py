@@ -154,6 +154,45 @@ def capture_diff(workspace: Path) -> str:
     return proc.stdout
 
 
+def is_test_path(path: str) -> bool:
+    """True for paths that look like tests (used to scrub agent test edits)."""
+    parts = [p.lower() for p in Path(path).parts]
+    if any(part in ("test", "tests", "__tests__") for part in parts):
+        return True
+    name = parts[-1] if parts else ""
+    return (
+        name == "conftest.py"
+        or name.startswith("test_")
+        or "_test." in name
+        or ".test." in name
+        or name.endswith("_test.py")
+    )
+
+
+def restore_test_files(workspace: Path, paths: list[str]) -> list[str]:
+    """Undo agent edits to test files in the workspace (after diff capture).
+
+    Files that existed at HEAD are restored from HEAD; agent-added test files
+    are deleted. Returns the paths actually scrubbed. The captured patch is
+    unaffected (it is already text in memory), so tampering stays visible in
+    the diff while evaluation runs against pristine tests.
+    """
+    ws = Path(workspace)
+    scrubbed: list[str] = []
+    for rel in paths:
+        target = ws / rel
+        exists_at_head = _git(ws, "cat-file", "-e", f"HEAD:{rel}", check=False).returncode == 0
+        if exists_at_head:
+            _git(ws, "checkout", "HEAD", "--", rel, check=False)
+            scrubbed.append(rel)
+        elif target.is_file():
+            target.unlink()
+            scrubbed.append(rel)
+    if scrubbed:
+        _git(ws, "reset", "-q", check=False)
+    return scrubbed
+
+
 def changed_files(workspace: Path) -> list[str]:
     ws = Path(workspace)
     proc = _git(ws, "status", "--porcelain", check=False)

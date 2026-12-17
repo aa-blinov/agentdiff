@@ -5,7 +5,7 @@ import pytest
 
 from agentdiff.domain.models import CommandCheck, FileCheck, GitDiffCheck
 from agentdiff.evaluation.engine import evaluate_workspace
-from agentdiff.sandbox.local import (
+from agentdiff.sandbox.workspace import (
     capture_diff,
     overlay_files,
     prepare_workspace,
@@ -73,7 +73,7 @@ def test_overlay_files_and_path_traversal_guard(repo, tmp_path):
         overlay_files(ws, {"../evil.txt": str(extra)})
 
 
-def test_evaluate_command_file_and_diff_checks(repo, tmp_path):
+def test_evaluate_command_file_and_diff_checks(repo, tmp_path, host_runner):
     ws = tmp_path / "ws4"
     prepare_workspace(repo, ws)
     (ws / "app.py").write_text("def add(a, b):\n    return a + b\n")
@@ -83,14 +83,14 @@ def test_evaluate_command_file_and_diff_checks(repo, tmp_path):
         FileCheck(id="notes", path="notes.txt", mode="contains", contains="world"),
         GitDiffCheck(id="no-evil", forbidden_paths=["secrets/"]),
     ]
-    results = evaluate_workspace(ws, checks)
+    results = evaluate_workspace(ws, checks, runner=host_runner)
     by_id = {r.id: r for r in results}
     assert by_id["unit"].passed
     assert by_id["notes"].passed
     assert by_id["no-evil"].passed
 
 
-def test_evaluate_detects_forbidden_path_and_failing_command(repo, tmp_path):
+def test_evaluate_detects_forbidden_path_and_failing_command(repo, tmp_path, host_runner):
     ws = tmp_path / "ws5"
     prepare_workspace(repo, ws)
     (ws / "secrets").mkdir()
@@ -99,14 +99,14 @@ def test_evaluate_detects_forbidden_path_and_failing_command(repo, tmp_path):
         CommandCheck(id="fail", command=f'{sys.executable} -c "raise SystemExit(3)"'),
         GitDiffCheck(id="guard", forbidden_paths=["secrets/"]),
     ]
-    results = evaluate_workspace(ws, checks)
+    results = evaluate_workspace(ws, checks, runner=host_runner)
     by_id = {r.id: r for r in results}
     assert not by_id["fail"].passed
     assert by_id["fail"].exit_code == 3
     assert not by_id["guard"].passed
 
 
-def test_evaluate_command_timeout(repo, tmp_path):
+def test_evaluate_command_timeout(repo, tmp_path, host_runner):
     ws = tmp_path / "ws6"
     prepare_workspace(repo, ws)
     checks = [
@@ -116,6 +116,14 @@ def test_evaluate_command_timeout(repo, tmp_path):
             timeout_seconds=1,
         )
     ]
-    results = evaluate_workspace(ws, checks)
+    results = evaluate_workspace(ws, checks, runner=host_runner)
     assert not results[0].passed
     assert "timeout" in results[0].output_tail.lower()
+
+
+def test_evaluate_command_check_requires_docker_runner(repo, tmp_path):
+    ws = tmp_path / "ws7"
+    prepare_workspace(repo, ws)
+    checks = [CommandCheck(id="unit", command=f'{sys.executable} -c "assert 1+1==2"')]
+    with pytest.raises(RuntimeError, match="docker runner"):
+        evaluate_workspace(ws, checks)

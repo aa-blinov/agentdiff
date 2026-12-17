@@ -36,8 +36,9 @@ version: 1
 benchmark:
   name: cli-bench
 execution:
-  sandbox: local
   timeout_seconds: 30
+sandbox:
+  image: python:3.12-slim
 variants:
   baseline:
     agent: fake
@@ -95,7 +96,7 @@ def test_help_and_version():
         assert cmd in r.output
     r2 = runner.invoke(app, ["--version"])
     assert r2.exit_code == 0
-    assert "1.0.0" in r2.output
+    assert "2.0.0" in r2.output
 
 
 def test_schema_command():

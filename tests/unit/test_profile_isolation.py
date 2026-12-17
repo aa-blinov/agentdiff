@@ -1,5 +1,6 @@
-"""Local-mode profile isolation: with isolate_profile the agent must not see the
-host home (and therefore globally installed skills); without it, it does."""
+"""Docker profile isolation: the agent must not see the host home (and
+therefore globally installed skills); it sees only the per-run profile that
+AgentDiff provisions for its variant."""
 
 import json
 import os
@@ -9,14 +10,15 @@ from pathlib import Path
 
 import pytest
 
-from agentdiff.config.schema import ConfigError, load_config
+from agentdiff.config.schema import load_config
 from agentdiff.orchestrator.engine import run_experiment
 from agentdiff.storage.repository import Repository
 
 SCRIPT = (
     "import os, pathlib;"
     "t = 'HOME=' + str(os.environ.get('HOME')) + chr(10)"
-    " + 'USERPROFILE=' + str(os.environ.get('USERPROFILE'));"
+    " + 'USERPROFILE=' + str(os.environ.get('USERPROFILE')) + chr(10)"
+    " + 'MARKER=' + str(os.environ.get('AGENTDIFF_MARKER'));"
     "pathlib.Path('probe.txt').write_text(t, encoding='utf-8')"
 )
 
@@ -47,8 +49,10 @@ version: 1
 benchmark:
   name: profile-isolation
 execution:
-  sandbox: local
-{extra_execution}  timeout_seconds: 60
+{extra_execution}  provision_skills_to_profile: true
+  timeout_seconds: 60
+sandbox:
+  image: python:3.12-slim
 variants:
   only:
     agent: generic
@@ -79,22 +83,15 @@ async def run_and_read_patch(repo, tmp_path, cfg):
     return run, run_dir, patch
 
 
-async def test_without_isolation_agent_sees_host_home(repo, tmp_path):
+async def test_agent_sees_empty_profile_not_host_home(repo, tmp_path):
     cfg = make_cfg(tmp_path)
-    assert cfg.execution.isolate_profile is False
-    _, _, patch = await run_and_read_patch(repo, tmp_path, cfg)
-    assert "agentdiff-profile" not in patch
-    # the real home leaks through by design in plain local mode
-    assert str(Path.home()) in patch
-
-
-async def test_with_isolation_agent_sees_empty_profile(repo, tmp_path):
-    cfg = make_cfg(tmp_path, extra_execution="  isolate_profile: true\n")
-    assert cfg.execution.isolate_profile is True
+    assert cfg.execution.provision_skills_to_profile is True
     _run, run_dir, patch = await run_and_read_patch(repo, tmp_path, cfg)
     expected_home = run_dir / "agentdiff-profile"
     assert f"HOME={expected_home}" in patch
     assert f"USERPROFILE={expected_home}" in patch
+    assert f"+HOME={Path.home()}\n" not in patch
+    assert f"+USERPROFILE={Path.home()}\n" not in patch
     meta = json.loads((run_dir / "metadata.json").read_text(encoding="utf-8"))
     assert meta["workspace"]["profile_isolated"] is True
     # profile dir is cleaned up like the workspace
@@ -111,7 +108,7 @@ STRESS_SCRIPT = (
 )
 
 
-def make_stress_cfg(tmp_path, **execution_overrides):
+def make_stress_cfg(tmp_path):
     verify_cmd = json.dumps(
         sys.executable + ' -c "import pathlib; assert pathlib.Path(' + "'probe.txt'" + ').exists()"'
     )
@@ -120,11 +117,12 @@ def make_stress_cfg(tmp_path, **execution_overrides):
         "benchmark:",
         "  name: stress",
         "execution:",
-        "  sandbox: local",
-        "  isolate_profile: true",
+        "  provision_skills_to_profile: true",
         "  repeats: 2",
         "  parallelism: 2",
         "  timeout_seconds: 60",
+        "sandbox:",
+        "  image: python:3.12-slim",
         "variants:",
         "  a:",
         "    agent: generic",
@@ -173,19 +171,20 @@ async def test_parallel_repeated_runs_get_distinct_clean_profiles(repo, tmp_path
     assert not (Path.home() / "agentdiff-sentinel.txt").exists()
 
 
-async def test_isolation_env_reaches_evaluation(repo, tmp_path):
+async def test_profile_home_reaches_evaluation(repo, tmp_path):
     verify = json.dumps(
         sys.executable
-        + " -c \"import os; assert 'agentdiff-profile' in os.environ.get('USERPROFILE', '')\""
+        + " -c \"import os; assert 'agentdiff-profile' in os.environ.get('HOME', '')\""
     )
     text = f"""
 version: 1
 benchmark:
   name: eval-env
 execution:
-  sandbox: local
-  isolate_profile: true
+  provision_skills_to_profile: true
   timeout_seconds: 60
+sandbox:
+  image: python:3.12-slim
 variants:
   only:
     agent: generic
@@ -207,20 +206,20 @@ tasks:
     # run_and_read_patch asserts succeeded, which requires the env check to pass
 
 
-async def test_variant_env_wins_over_profile_defaults(repo, tmp_path):
+async def test_variant_env_reaches_agent(repo, tmp_path):
     text = f"""
 version: 1
 benchmark:
-  name: precedence
+  name: varenv
 execution:
-  sandbox: local
-  isolate_profile: true
   timeout_seconds: 60
+sandbox:
+  image: python:3.12-slim
 variants:
   only:
     agent: generic
     env:
-      HOME: variant-wins-marker
+      AGENTDIFF_MARKER: variant-marker
     extra:
       command: {json.dumps([sys.executable, "-c", SCRIPT])}
 tasks:
@@ -229,33 +228,11 @@ tasks:
     prompt: run
     verification:
       - id: exists
-        command: {json.dumps(sys.executable + ' -c "import pathlib; assert pathlib.Path(chr(112)+chr(114)+chr(111)+chr(98)+chr(101)+chr(46)+chr(116)+chr(120)+chr(116)).exists()"')}
+        command: {json.dumps(sys.executable + ' -c "import pathlib; assert pathlib.Path(' + "'probe.txt'" + ').exists()"')}
         required: true
 """
-    path = tmp_path / "prec.yaml"
+    path = tmp_path / "varenv.yaml"
     path.write_text(text, encoding="utf-8")
     cfg = load_config(path)
     _run, _dir, patch = await run_and_read_patch(repo, tmp_path, cfg)
-    assert "HOME=variant-wins-marker" in patch
-
-
-def test_docker_with_isolate_profile_rejected(tmp_path):
-    text = """
-version: 1
-benchmark:
-  name: x
-execution:
-  sandbox: docker
-  isolate_profile: true
-sandbox:
-  image: alpine:3.20
-variants:
-  only:
-    agent: fake
-tasks:
-  - id: t
-    title: T
-    prompt: x
-"""
-    with pytest.raises(ConfigError, match="isolate_profile"):
-        load_config(text)
+    assert "MARKER=variant-marker" in patch

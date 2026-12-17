@@ -32,12 +32,15 @@ from agentdiff.discovery.git_tasks import (
     parse_since,
     validate_candidate,
 )
+from agentdiff.metrics.stats import planning_mde_pp
+from agentdiff.orchestrator.autoeval import AutoevalError, run_autoeval
 from agentdiff.orchestrator.budget import BudgetExceededError, BudgetRejectedError
 from agentdiff.orchestrator.engine import (
     experiment_dir,
     rerun_experiment,
     resume_experiment,
     run_experiment,
+    validate_task_controls,
 )
 from agentdiff.reporting.badges import render_badge_for_metric
 from agentdiff.reporting.builders import render_markdown
@@ -216,7 +219,6 @@ benchmark:
   description: Compare coding agent configurations
 
 execution:
-  sandbox: docker
   repeats: 1
   timeout_seconds: 600
 
@@ -275,7 +277,9 @@ def doctor(
         )
         table.add_row(
             "docker",
-            "ok" if report["docker"]["available"] else "not available (local sandbox still works)",
+            "ok"
+            if report["docker"]["available"]
+            else "MISSING (required: agents run only in Docker)",
             "",
         )
         for a in report["agents"]:
@@ -298,9 +302,38 @@ def doctor(
 def validate(
     config: Path | None = typer.Option(None, "--config", help="Config path."),
     json_output: bool = typer.Option(False, "--json", help="Output JSON."),
+    controls: bool = typer.Option(
+        False,
+        "--controls",
+        help="Also run base/reference/faulty control workspaces in Docker and "
+        "verify fail_to_pass/pass_to_pass check roles (SWE-bench style).",
+    ),
+    controls_repeats: int = typer.Option(
+        2,
+        "--controls-repeats",
+        min=1,
+        help="Repetitions per control; outcomes must be consistent (flaky checks fail).",
+    ),
 ) -> None:
     """Validate benchmark configuration strictly."""
     cfg, path = _load_cfg(config)
+    if controls:
+        source = _source()
+        result = validate_task_controls(cfg, source, repeats=controls_repeats)
+        if json_output:
+            typer.echo(json.dumps(result, indent=2))
+        else:
+            for t in result["tasks"]:
+                if t["ok"]:
+                    typer.echo(f"[ok] task {t['task_id']}: controls pass")
+                else:
+                    typer.echo(f"[FAIL] task {t['task_id']}:")
+                    for problem in t["problems"]:
+                        typer.echo(f"  - {problem}")
+        if not result["ok"]:
+            raise typer.Exit(1)
+        return
+    design_mde = planning_mde_pp(len(cfg.tasks))
     info = {
         "valid": True,
         "config": str(path),
@@ -308,6 +341,7 @@ def validate(
         "tasks": len(cfg.tasks),
         "variants": list(cfg.variants),
         "planned_runs": len(cfg.tasks) * len(cfg.variants) * cfg.execution.repeats,
+        "design_mde_pp_conservative": design_mde,
     }
     if json_output:
         typer.echo(json.dumps(info))
@@ -317,6 +351,82 @@ def validate(
             f"  benchmark={cfg.benchmark.name} tasks={len(cfg.tasks)} variants={list(cfg.variants)}"
         )
         typer.echo(f"  planned runs={info['planned_runs']}")
+        if design_mde is not None:
+            typer.echo(
+                f"  conservative planning MDE: {design_mde:.1f} pp "
+                f"(assumed per-task SD 50 pp, alpha 0.05, power 0.8)"
+            )
+            if design_mde > 50:
+                typer.echo(
+                    "  warning: this design can only detect very large effects; "
+                    "add paired tasks (repeats do not replace tasks)"
+                )
+
+
+@app.command()
+def autoeval(
+    config: Path | None = typer.Option(None, "--config", help="Config path."),
+    criteria_file: Path | None = typer.Option(
+        None, "--criteria-file", help="Use this criteria.json instead of an agent proposal."
+    ),
+    propose_from: str = typer.Option(
+        "candidate", "--propose-from", help="Variant whose agent proposes criteria."
+    ),
+    repeats: int | None = typer.Option(None, "--repeats", min=1),
+    rounds: int = typer.Option(
+        3, "--rounds", min=1, help="Measurement rounds with frozen criteria."
+    ),
+    stability_repeats: int = typer.Option(
+        2, "--stability-repeats", min=1, help="Base/pilot repetitions per criterion."
+    ),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Propose evaluation criteria, keep only stable ones, then measure in rounds.
+
+    An agent drafts deterministic checks; a check survives only if it fails at
+    base and passes on a pilot solution in every stability repeat. Survivors
+    are frozen and the experiment is re-run `rounds` times with them.
+    """
+    cfg, _path = _load_cfg(config)
+    source = _source()
+    try:
+        payload = asyncio.run(
+            run_autoeval(
+                cfg,
+                source,
+                _state_root(source),
+                criteria_file=criteria_file,
+                propose_from=propose_from,
+                repeats=repeats,
+                rounds=rounds,
+                stability_repeats=stability_repeats,
+            )
+        )
+    except AutoevalError as exc:
+        typer.echo(f"error: {redact(str(exc))}", err=True)
+        raise typer.Exit(2) from exc
+    if json_output:
+        typer.echo(json.dumps(payload, indent=2))
+    else:
+        for t in payload["tasks"]:
+            stable_ids = ", ".join(c["id"] for c in t["stable"]) or "none"
+            typer.echo(f"task {t['task_id']}: stable criteria: {stable_ids}")
+            for d in t["dropped"]:
+                typer.echo(f"  dropped {d['id']}: {d['reason']}")
+        for r in payload["rounds"]:
+            typer.echo(
+                f"round {r['round']}: experiment {r['experiment_id']}, "
+                f"delta {r['delta_pp']} pp, MDE {r['mde_pp']} pp"
+            )
+        if payload.get("pooled_delta_pp") is not None:
+            typer.echo(
+                f"pooled over {len(payload['rounds'])} rounds: delta {payload['pooled_delta_pp']} pp"
+            )
+        typer.echo(f"stable conclusion: {payload.get('stable_conclusion')}")
+        if not payload.get("ok"):
+            typer.echo(payload.get("reason", "autoeval failed"), err=True)
+    if not payload.get("ok"):
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -374,12 +484,7 @@ def compare(
         None, "--verify", help="Verification command (repeatable)."
     ),
     repeats: int = typer.Option(1, "--repeats", min=1),
-    sandbox: str = typer.Option(
-        "docker", "--sandbox", help="docker (default) or local (trusted repos only)."
-    ),
-    image: str | None = typer.Option(
-        None, "--image", help="Docker image with the agent CLI (docker sandbox)."
-    ),
+    image: str | None = typer.Option(None, "--image", help="Docker image with the agent CLI."),
     timeout: int = typer.Option(600, "--timeout", min=1),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print generated config and exit."),
     json_output: bool = typer.Option(False, "--json"),
@@ -399,7 +504,6 @@ def compare(
             task_prompt=task,
             verify=list(verify) if verify else None,
             repeats=repeats,
-            sandbox=sandbox,
             image=image,
             timeout_seconds=timeout,
         )

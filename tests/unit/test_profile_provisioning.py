@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from agentdiff.config.schema import ConfigError, load_config
+from agentdiff.config.schema import load_config
 from agentdiff.orchestrator.engine import run_experiment
 from agentdiff.sandbox.runner import DockerRunner
 from agentdiff.storage.repository import Repository
@@ -48,25 +48,21 @@ def skill_and_auth(tmp_path):
     return skill, auth
 
 
-def make_cfg(tmp_path, skill, auth, *, sandbox="local"):
+def make_cfg(tmp_path, skill, auth):
     verify = json.dumps(
         sys.executable + " -c \"import pathlib; assert pathlib.Path('probe.txt').exists()\""
     )
     probe_cmd = json.dumps([sys.executable, "-c", PROBE_SCRIPT])
-    docker_block = ""
-    execution_lines = (
-        "  sandbox: local\n  isolate_profile: true\n  provision_skills_to_profile: true\n"
-    )
-    if sandbox == "docker":
-        execution_lines = "  sandbox: docker\n  provision_skills_to_profile: true\n"
-        docker_block = "sandbox:\n  image: alpine:3.20\n"
     text = f"""
 version: 1
 benchmark:
   name: provisioning
 execution:
-{execution_lines}  timeout_seconds: 60
-{docker_block}variants:
+  provision_skills_to_profile: true
+  timeout_seconds: 60
+sandbox:
+  image: python:3.12-slim
+variants:
   baseline:
     agent: generic
     extra:
@@ -93,7 +89,7 @@ tasks:
     return load_config(path)
 
 
-async def test_local_provisioning_baseline_clean_candidate_plus_one_skill(
+async def test_docker_provisioning_baseline_clean_candidate_plus_one_skill(
     repo, tmp_path, skill_and_auth
 ):
     skill, auth = skill_and_auth
@@ -126,45 +122,13 @@ async def test_local_provisioning_baseline_clean_candidate_plus_one_skill(
     assert meta_c["workspace"]["profile_skills"] == ["probe-skill"]
 
 
-def test_provision_requires_isolation(tmp_path):
-    text = """
-version: 1
-benchmark:
-  name: x
-execution:
-  sandbox: local
-  provision_skills_to_profile: true
-variants:
-  only:
-    agent: fake
-tasks:
-  - id: t
-    title: T
-    prompt: x
-"""
-    with pytest.raises(ConfigError, match="provision_skills_to_profile"):
-        load_config(text)
-
-
-def test_profile_files_require_isolation(tmp_path):
-    text = """
-version: 1
-benchmark:
-  name: x
-execution:
-  sandbox: local
-variants:
-  only:
-    agent: fake
-    profile_files:
-      ".local/share/opencode/auth.json": ./auth.json
-tasks:
-  - id: t
-    title: T
-    prompt: x
-"""
-    with pytest.raises(ConfigError, match="profile_files"):
-        load_config(text)
+def test_provision_and_profile_files_accepted(tmp_path, skill_and_auth):
+    # Docker containers are isolated by construction and always get a per-run
+    # profile, so provisioning needs no extra isolation flag.
+    skill, auth = skill_and_auth
+    cfg = make_cfg(tmp_path, skill, auth)
+    assert cfg.execution.provision_skills_to_profile is True
+    assert cfg.variants["candidate"].profile_files
 
 
 def test_docker_positioning_and_profile_mount_args(tmp_path):

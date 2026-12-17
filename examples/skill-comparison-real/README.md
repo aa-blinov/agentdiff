@@ -16,12 +16,13 @@ A complete, reproducible A/B test of a real installed skill with AgentDiff:
 
 ## Isolation caveat (found by the first run)
 
-The local sandbox shares the host home directory, and OpenCode discovers *globally
-installed* skills (`~/.agents/skills`, `~/.config/opencode/skills`). In the first
-experiment the baseline could therefore see the skill too. The second experiment ran
-with an isolated profile (`USERPROFILE`/`HOME` pointed at an empty temp directory,
-API key via env) so the baseline truly has no skill. For clean skill A/B tests in
-local mode, always isolate the agent profile — or use a container.
+The first experiment ran before AgentDiff became Docker-only: the agent shared
+the host home directory, and OpenCode discovers *globally installed* skills
+(`~/.agents/skills`, `~/.config/opencode/skills`), so the baseline could see the
+skill too. The second experiment ran with an isolated profile so the baseline
+truly had no skill. AgentDiff now always runs agents in Docker containers that
+never see the host home, so a clean skill A/B test needs no profile trickery:
+the baseline container simply has no skill.
 
 ## Recorded results (2026-12-12, this machine)
 
@@ -60,9 +61,10 @@ which is exactly what this harness is for (add tasks until paired ≥ 3).
 ```powershell
 # 1. repo with input.txt committed (git init + commit)
 # 2. point SKILL_DIR / CHECKER in benchmark.yaml at your paths
-# 3. isolated profile so the baseline cannot see your global skills:
-$env:USERPROFILE = "<temp>\empty-profile"; $env:HOME = $env:USERPROFILE
-$env:OPENROUTER_API_KEY = "<your key>"   # env only, never in config
+# 3. build the clean harness image and export the key (expanded into the
+#    container via variant.env ${OPENROUTER_API_KEY}; never put the value in YAML):
+docker build -f docker/Dockerfile.opencode -t agentdiff-opencode:local docker/
+$env:OPENROUTER_API_KEY = "<your key>"
 agentdiff run --config benchmark.yaml --json
 agentdiff show <experiment-id> --json
 # post-hoc deep analysis (skill scanner scores per run):

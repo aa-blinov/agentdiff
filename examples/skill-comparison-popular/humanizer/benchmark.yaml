@@ -2,7 +2,6 @@ version: 1
 benchmark:
   name: skill-humanizer
 execution:
-  sandbox: docker
   provision_skills_to_profile: true
   repeats: 1
   parallelism: 1
@@ -35,6 +34,7 @@ tasks:
       - id: check
         command: node _eval.js
         required: true
+        role: fail_to_pass
     eval_files:
       _eval.js: C:/Users/justcomex/AppData/Local/Temp/opencode/skill-chart/cases/humanizer/checkers/eval.js
     timeout_seconds: 900

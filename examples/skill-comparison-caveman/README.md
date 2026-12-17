@@ -6,8 +6,10 @@ A/B test of a real, popular skill with AgentDiff:
   at commit c5fea1e0b4f1 (2026-12-08). The skill makes chat replies terse: answer
   first, no ceremony or filler, articles optional, every fact kept. It claims roughly
   75% fewer tokens.
-- **Agent/model**: OpenCode + `openrouter/meta/muse-ember-1.1:free`, isolated profile
-  (`USERPROFILE`/`HOME` = empty temp dir, key via env only), repeats = 2.
+- **Agent/model**: OpenCode + `openrouter/meta/muse-ember-1.1:free`, repeats = 2.
+  Experiments 1–2 below ran with an isolated host profile at the time; the
+  benchmark files in this directory are now Docker-based like experiment 3
+  (agents run only in containers, keys via `variant.env`).
 
 ## Experiment 1: compress a file (exp_20261213_035231_681877)
 
@@ -83,10 +85,12 @@ image and mounting only provisioned profile subtrees fixed both.
 
 1. Download `skills/caveman` from https://github.com/JuliusBrussee/caveman
    and point `SKILL_DIR`/`CHECKER` paths in the benchmark files at your locations.
-2. Use an isolated agent profile so the baseline cannot see globally installed skills:
-   `USERPROFILE`/`HOME` = an empty temp directory, `OPENROUTER_API_KEY` in the
-   environment only.
-3. `agentdiff run --config benchmark.yaml --json` (experiment 1) and
+2. Build the clean harness image and export the key the config references
+   (`OPENROUTER_API_KEY` for these files; agents run only in Docker, so the
+   baseline cannot see globally installed skills):
+   `docker build -f docker/Dockerfile.opencode -t agentdiff-opencode:local docker/`
+3. `agentdiff validate --controls` (each suite must discriminate), then
+   `agentdiff run --config benchmark.yaml --json` (experiment 1) and
    `agentdiff run --config benchmark2.yaml --json` (experiment 2).
 4. Post-hoc analysis: `python analyze.py <experiment-dir> check_output.py analysis.json`
    and `python analyze2.py <experiment-dir> analysis2.json`.

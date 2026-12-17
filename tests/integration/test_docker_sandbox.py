@@ -137,7 +137,6 @@ async def test_full_experiment_runs_inside_docker(tmp_path):
 benchmark:
   name: docker-e2e
 execution:
-  sandbox: docker
   timeout_seconds: 120
 sandbox:
   image: {IMAGE}

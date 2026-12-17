@@ -43,24 +43,23 @@ class BudgetConfig(StrictModel):
 
 
 class ExecutionConfig(StrictModel):
-    # Secure by default: containers. Local is an explicit opt-in for trusted
-    # repositories only (the agent inherits the host environment).
-    sandbox: str = "docker"  # docker (default) | local (explicit opt-in)
+    # Agents always run in Docker containers (see SandboxConfig for the image).
+    # There is no host/local execution mode: the agent must never inherit the
+    # host environment or see globally installed skills/configs.
     repeats: int = Field(default=1, ge=1)
     parallelism: int = Field(default=1, ge=1)
     timeout_seconds: int = Field(default=600, gt=0)
     randomize_order: bool = False
-    # Local sandbox only: run each agent with an empty per-run HOME/USERPROFILE
-    # so globally installed skills/configs on the host are not visible (and do
-    # not add their weight to the run). Credentials must then come from
-    # variant.env, which is exactly the point.
-    isolate_profile: bool = False
     # Provision this variant's skills (and profile_files) into the per-run
-    # profile home (.agents/skills/<name>/), so the comparison is exactly
-    # "clean profile" vs "clean profile + this skill". Requires an isolated
-    # profile: isolate_profile in local mode, or the docker sandbox (whose
-    # containers are isolated by construction and get the profile mounted).
+    # profile home (.agents/skills/<name>/), bind-mounted into the container
+    # home, so the comparison is exactly "clean profile" vs
+    # "clean profile + this skill".
     provision_skills_to_profile: bool = False
+    # Before evaluation, restore agent-edited test files to base_commit (the
+    # captured diff still records the tampering) and drop agent-added test
+    # files, so command checks score against pristine tests. Hidden
+    # eval_files destinations are overlaid afterwards either way.
+    scrub_test_edits: bool = True
     budget: BudgetConfig = Field(default_factory=BudgetConfig)
 
 
@@ -122,24 +121,8 @@ class BenchmarkConfig(StrictModel):
     def model_post_init(self, __context=None, /) -> None:
         if self.version != 1:
             raise ConfigError(f"unsupported config version: {self.version} (expected 1)")
-        if self.execution.sandbox not in ("local", "docker"):
-            raise ConfigError(
-                f"execution.sandbox: unsupported value {self.execution.sandbox!r} (expected 'local' or 'docker')"
-            )
-        if self.execution.sandbox == "docker" and not self.sandbox.image:
-            raise ConfigError("sandbox.image: required when execution.sandbox is 'docker'")
-        if self.execution.sandbox == "docker" and self.execution.isolate_profile:
-            raise ConfigError(
-                "execution.isolate_profile: applies to the local sandbox only; "
-                "docker containers are isolated by construction"
-            )
-        if self.execution.provision_skills_to_profile and (
-            self.execution.sandbox == "local" and not self.execution.isolate_profile
-        ):
-            raise ConfigError(
-                "execution.provision_skills_to_profile: requires an isolated profile; "
-                "set execution.isolate_profile: true (local) or use sandbox: docker"
-            )
+        if not self.sandbox.image:
+            raise ConfigError("sandbox.image: required (agents run only in Docker containers)")
         if not self.variants:
             raise ConfigError("variants: at least one variant is required")
         if not self.tasks:
@@ -147,16 +130,13 @@ class BenchmarkConfig(StrictModel):
         ids = [t.id for t in self.tasks]
         if len(set(ids)) != len(ids):
             raise ConfigError("tasks: duplicate task id")
-        for name, v in self.variants.items():
-            if (
-                v.profile_files
-                and self.execution.sandbox == "local"
-                and not self.execution.isolate_profile
-            ):
+        for t in self.tasks:
+            if t.faulty_patch and not t.reference_patch:
                 raise ConfigError(
-                    f"variants.{name}.profile_files: requires execution.isolate_profile "
-                    "(local) or the docker sandbox"
+                    f"tasks.{t.id}.faulty_patch: requires reference_patch "
+                    "(faulty control is applied on top of the reference solution)"
                 )
+        for name, v in self.variants.items():
             if v.agent not in ("fake", "opencode", "codex", "claude-code", "claude", "generic"):
                 raise ConfigError(f"variants.{name}.agent: unsupported agent {v.agent!r}")
 

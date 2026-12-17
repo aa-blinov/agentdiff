@@ -11,9 +11,8 @@ benchmark:
   name: python-backend-benchmark
 
 execution:
-  sandbox: docker         # docker (default) | local (explicit opt-in, trusted repos only)
-  isolate_profile: false  # local only: empty HOME/USERPROFILE per run (no global skills)
   provision_skills_to_profile: false  # copy variant skills into the per-run profile
+  scrub_test_edits: true   # restore agent-edited test files before scoring (diff still records them)
   repeats: 3
   parallelism: 2
   timeout_seconds: 600
@@ -23,6 +22,9 @@ execution:
     max_runs: 50
     max_tokens: 1000000
     unknown_cost_policy: reject   # allow | reject
+
+sandbox:
+  image: agentdiff-opencode:local   # required; must contain the agent CLI and the verification toolchain
 
 variants:
   baseline:
@@ -45,6 +47,9 @@ tasks:
       - id: tests
         command: pytest tests/auth -q
         required: true
+        role: fail_to_pass   # must fail at base_commit (see validate --controls)
+    reference_patch: ./controls/reference.patch  # optional: correct solution for controls
+    faulty_patch: ./controls/faulty.patch        # optional: broken variant, must fail the F2P check
     eval_files:           # overlaid AFTER the agent runs (hidden tests)
       tests/test_hidden_auth.py: ./hidden/test_hidden_auth.py
 
@@ -71,10 +76,8 @@ agent wins over estimates; unknown cost stays unknown (never zero).
 ## Docker sandbox
 
 ```yaml
-execution:
-  sandbox: docker
 sandbox:
-  image: ghcr.io/you/agent-image:latest   # must contain the agent CLI
+  image: ghcr.io/you/agent-image:latest   # required; must contain the agent CLI
   memory: 4g
   cpus: 2
   network:
@@ -126,20 +129,14 @@ On some Windows hosts the Docker client loses container stdout while the daemon 
 in WSL. Set `AGENTDIFF_DOCKER_CLI="wsl -e docker"` to use the WSL client; paths are
 translated to `/mnt/<drive>/...` automatically.
 
-## Local profile isolation
+## Profile isolation
 
-```yaml
-execution:
-  sandbox: local
-  isolate_profile: true
-```
-
-Each run then starts with a fresh, empty profile directory as `HOME`/`USERPROFILE`, so
-globally installed skills and configs on the host (for example `~/.agents/skills`) are
-not visible to the agent and cannot contaminate the baseline. Credentials stored in
-the real profile (CLI logins) are invisible too; pass provider keys explicitly via
-`variant.env`. Docker mode needs no such flag: containers only see the workspace
-mount and `variant.env`.
+Agents always run in Docker containers, so each run starts from the clean image
+home: globally installed skills and configs on the host (for example
+`~/.agents/skills`) are not visible to the agent and cannot contaminate the
+baseline. Credentials stored in the real host profile (CLI logins) are invisible
+too; pass provider keys explicitly via `variant.env`, or forward individual auth
+files with `profile_files` (see above). There is no host/local execution mode.
 
 ## CLI quick comparisons
 
@@ -152,4 +149,6 @@ agentdiff compare --agent codex \
   --baseline-config ./configs/baseline --candidate-config ./configs/optimized \
   --task "Fix" --verify "pytest -q"             # config dirs become config_files
 agentdiff compare ... --dry-run                 # print generated config
+agentdiff validate --controls                   # F2P red at base / P2P green, reference+faulty controls
+agentdiff autoeval --rounds 3 --repeats 3       # agent proposes criteria; stable ones are frozen and measured
 ```

@@ -148,6 +148,38 @@ def risk_difference(
     return round(candidate_successes / candidate_n - baseline_successes / baseline_n, 6)
 
 
+def mde_pp_from_deltas(deltas_pp: list[float]) -> float | None:
+    """Minimum detectable effect (percentage points) for this paired design.
+
+    Normal approximation at alpha=0.05 (two-sided) and power 0.8, using the
+    observed SD of per-task success-rate deltas (Miller, arXiv:2411.00640):
+    MDE = (z_{0.975} + z_{0.8}) * SD(delta) / sqrt(n_tasks). This is a
+    pilot-style diagnostic from the observed task variance, not proof of
+    power for the completed experiment. None when it cannot be estimated
+    (fewer than 2 paired tasks, or zero observed variance).
+    """
+    if len(deltas_pp) < 2:
+        return None
+    sd = statistics.stdev(deltas_pp)
+    if sd == 0:
+        return None
+    return round((1.96 + 0.8416212336) * sd / math.sqrt(len(deltas_pp)), 4)
+
+
+def planning_mde_pp(n_tasks: int, sd_pp: float = 50.0) -> float | None:
+    """Conservative planning MDE (pp) before any runs, for design checks.
+
+    Uses the same normal approximation as mde_pp_from_deltas but with an
+    assumed per-task delta SD (default 50pp, a deliberately pessimistic
+    planning value; Miller, arXiv:2411.00640). Repeats are not counted as
+    tasks: between-task variance dominates once repeats per task grow.
+    This bounds what a design could detect; it is not a power guarantee.
+    """
+    if n_tasks < 1 or sd_pp <= 0:
+        return None
+    return round((1.96 + 0.8416212336) * sd_pp / math.sqrt(n_tasks), 4)
+
+
 def summarise_pairing(
     baseline: dict[str, list[bool]],
     candidate: dict[str, list[bool]],
@@ -175,11 +207,17 @@ def summarise_pairing(
         "discordant_candidate_only": None,
         "discordant_baseline_only": None,
         "risk_difference": None,
+        "mde_pp": None,
+        "baseline_rate": None,
+        "candidate_rate": None,
+        "informative": False,
+        "diagnosis": "",
         "sufficient": len(common) >= MIN_PAIRED_TASKS,
         "note": "",
     }
     if not common:
         out["note"] = "Insufficient evidence to establish a reliable improvement."
+        out["diagnosis"] = "no paired tasks with valid runs in both variants"
         return out
 
     b = sum(1 for t in common if not baseline[t][0] and candidate[t][0]) if single_run else None
@@ -203,11 +241,39 @@ def summarise_pairing(
         if ci:
             out["ci95_low_pp"], out["ci95_high_pp"], out["delta_pp"] = ci
 
+    task_deltas_pp = [
+        (
+            (sum(candidate[t]) / len(candidate[t]) if candidate[t] else 0.0)
+            - (sum(baseline[t]) / len(baseline[t]) if baseline[t] else 0.0)
+        )
+        * 100.0
+        for t in common
+    ]
+    out["mde_pp"] = mde_pp_from_deltas(task_deltas_pp)
+
     base_succ = sum(sum(1 for v in baseline[t] if v) for t in common)
     base_n = sum(len(baseline[t]) for t in common)
     cand_succ = sum(sum(1 for v in candidate[t] if v) for t in common)
     cand_n = sum(len(candidate[t]) for t in common)
     out["risk_difference"] = risk_difference(cand_succ, cand_n, base_succ, base_n)
+    out["baseline_rate"] = round(base_succ / base_n, 6) if base_n else None
+    out["candidate_rate"] = round(cand_succ / cand_n, 6) if cand_n else None
+    if out["baseline_rate"] is not None and out["baseline_rate"] >= 1.0:
+        # Ceiling first: even a large-n set at 100% baseline cannot show gains.
+        out["diagnosis"] = (
+            "ceiling effect: baseline passes every paired task, so this task set "
+            "cannot show an improvement (only a regression)"
+        )
+    elif not out["sufficient"]:
+        out["diagnosis"] = "fewer than 3 paired tasks"
+    elif out["baseline_rate"] is not None and out["baseline_rate"] <= 0.0:
+        out["informative"] = True
+        out["diagnosis"] = (
+            "floor effect: baseline passes no paired task, so only an improvement "
+            "can be measured on this set"
+        )
+    else:
+        out["informative"] = True
     if not out["sufficient"]:
         out["note"] = "Insufficient evidence to establish a reliable improvement."
     return out

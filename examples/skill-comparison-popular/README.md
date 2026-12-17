@@ -79,8 +79,10 @@ hidden `checkers/eval.js` overlaid after the run via `eval_files`.
 
 ```bash
 docker build -f docker/Dockerfile.opencode -t agentdiff-opencode:local docker/
-export OPENROUTER_API_KEY=...
+export OPENROUTER_API_KEY=...    # for the openrouter/* configs
+export OPENCODE_API_KEY=...      # for the opencode-go/* configs
 export AGENTDIFF_DOCKER_CLI="wsl -e docker"   # only on hosts where the Windows client drops stdout
+agentdiff validate --controls --config examples/skill-comparison-popular/mattpocock/benchmark.yaml
 agentdiff run --config examples/skill-comparison-popular/mattpocock/benchmark.yaml --json
 ```
 

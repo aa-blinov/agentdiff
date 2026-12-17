@@ -13,9 +13,10 @@ version: 1
 benchmark:
   name: demo
 execution:
-  sandbox: local
   repeats: 2
   timeout_seconds: 60
+sandbox:
+  image: python:3.12-slim
 variants:
   baseline:
     agent: fake
@@ -110,7 +111,7 @@ def test_json_schema_generation():
     assert "variants" in schema["properties"]
 
 
-def test_defaults_sandbox_docker_and_repeats_one():
+def test_defaults_repeats_one_and_no_sandbox_mode():
     minimal = """
 version: 1
 benchmark:
@@ -126,12 +127,21 @@ tasks:
     prompt: x
 """
     cfg = load_config(minimal)
-    assert cfg.execution.sandbox == "docker"
+    assert not hasattr(cfg.execution, "sandbox")
+    assert cfg.sandbox.image == "agentdiff-opencode:local"
     assert cfg.execution.repeats == 1
     assert cfg.execution.parallelism == 1
 
 
-def test_docker_default_requires_image():
+def test_removed_local_options_rejected(monkeypatch):
+    monkeypatch.setenv("TEST_MODEL", "m")
+    for field in ("  sandbox: local\n", "  isolate_profile: true\n"):
+        text = VALID.replace("  repeats: 2\n", "  repeats: 2\n" + field)
+        with pytest.raises(ConfigError, match=field.split(":")[0].strip()):
+            load_config(text)
+
+
+def test_image_required():
     minimal = """
 version: 1
 benchmark:

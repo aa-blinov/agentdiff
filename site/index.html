@@ -296,16 +296,16 @@
 
     <div class="steps">
       <div class="step"><span class="n">1 · Plan</span><h3>Declare the experiment</h3><p>Tasks × variants × repeats in one YAML file. Strict validation, env expansion with explicit errors, budgets checked before anything runs.</p></div>
-      <div class="step"><span class="n">2 · Isolate</span><h3>Fresh workspace per run</h3><p>Base commit materialized without the source <code>.git</code> history. Variant overlays never add a Skill to the baseline, and Docker mode runs the agent in a non-root container with dropped capabilities and an enforced network policy.</p></div>
-      <div class="step"><span class="n">3 · Evaluate</span><h3>Your tests decide</h3><p>Diff captured first, hidden evaluator files overlaid only afterwards, then your commands run. The agent cannot grade its own homework.</p></div>
-      <div class="step"><span class="n">4 · Report</span><h3>Paired delta, with doubt</h3><p>Success delta in points, exact McNemar test or bootstrap interval, Wilson bounds, median durations, cost coverage, Holm correction across tests, and a CI gate.</p></div>
+      <div class="step"><span class="n">2 · Isolate</span><h3>Fresh workspace per run</h3><p>Base commit materialized without the source <code>.git</code> history. Variant overlays never add a Skill to the baseline, and agents always run in Docker: a non-root container with dropped capabilities and an enforced network policy, never on the host.</p></div>
+      <div class="step"><span class="n">3 · Evaluate</span><h3>Your tests decide</h3><p>Diff captured first, agent edits to tests rolled back, hidden evaluator files overlaid only afterwards, then your commands run. The agent cannot grade its own homework. Suites carry <code>fail_to_pass</code>/<code>pass_to_pass</code> roles and <code>validate --controls</code> proves they discriminate before anything is measured.</p></div>
+      <div class="step"><span class="n">4 · Report</span><h3>Paired delta, with doubt</h3><p>Success delta in points, exact McNemar test or bootstrap interval, Wilson bounds, minimum detectable effect for the design, median durations, cost coverage, Holm correction across tests, and a CI gate. <code>agentdiff autoeval</code> can propose criteria, keep only stable ones, freeze them and re-measure in rounds.</p></div>
     </div>
   </section>
 
   <section id="evidence">
     <hr class="sec-rule">
-    <h2>One skill, three runs, one uncomfortable result</h2>
-    <p class="lede">The skill is <strong>humanizer-ru</strong> v3.32.0, a real file-plus-scanner skill. Task: take a bureaucratic Russian announcement and rewrite it in plain language with every fact intact. The skill's own scanner scored the source <strong>26/100</strong>, and the rewritten outputs scored 92 to 99. Three runs are shown: first with the host profile shared (the baseline could see the globally installed skill), then isolated, then in Docker. Checker and setup: <a href="https://github.com/aa-blinov/agentdiff/tree/main/examples/skill-comparison-real">examples/skill-comparison-real</a>.</p>
+    <h2>One skill, five runs, one uncomfortable result</h2>
+    <p class="lede">The skill is <strong>humanizer-ru</strong> v3.32.0, a real file-plus-scanner skill. Task: take a bureaucratic Russian announcement and rewrite it in plain language with every fact intact. The skill's own scanner scored the source <strong>26/100</strong>, and the rewritten outputs scored 92 to 99. The first three runs are from December 2026: host profile shared (the baseline could see the globally installed skill), then isolated, then in Docker. Two later Docker-only rows on Ember via OpenCode Go (2026-12-17, controls-validated checkers) follow them: the same humanizer task, and a caveman chat task whose literal fact checker both arms failed. Checker and setup: <a href="https://github.com/aa-blinov/agentdiff/tree/main/examples/skill-comparison-real">examples/skill-comparison-real</a>.</p>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Evidence table, scrollable">
     <table>
       <thead><tr><th>Experiment</th><th>Baseline, no skill</th><th>Candidate, with skill</th><th class="num">Scanner, in / out</th></tr></thead>
@@ -313,10 +313,12 @@
         <tr><td>Shared profile</td><td>2/2 succeeded<br>154K / 204K tokens · 34–36 s</td><td>2/2 succeeded<br>531K / 583K tokens · 248–307 s</td><td class="num">26 / 92–99</td></tr>
         <tr><td>Isolated profile</td><td>2/2 succeeded<br>467K tokens total · 127 s median</td><td>1/2, one timeout<br>533K tokens total · 361 s median</td><td class="num">26 / 92–96</td></tr>
         <tr><td>Docker, clean image<br><span style="color:var(--faint)">caveman skill, chat task</span></td><td>2/2 succeeded<br>chat 404 / 381 words · 41 s median</td><td>2/2 succeeded, skill provisioned in profile<br>chat 341 / 357 words · output tokens 2.7K / 3.7K vs 6.1K / 5.9K</td><td class="num">n/a</td></tr>
+        <tr><td>Docker-only, Ember via OpenCode Go, 2026-12-17<br><span style="color:var(--faint)">humanizer-ru, controls-validated checker</span></td><td>0/2 failed<br>75K tokens total · 12 s median</td><td>2/2 succeeded<br>383K tokens total · 58 s median</td><td class="num">26 / checker pass</td></tr>
+        <tr><td>Docker-only, Ember via OpenCode Go, 2026-12-17<br><span style="color:var(--faint)">caveman, chat task, literal fact checker</span></td><td>0/2 failed (missing “1-rtt”)<br>127K tokens total · 30 s median</td><td>0/2 failed (missing “1.3”, “1-rtt”)<br>191K tokens total · 40 s median</td><td class="num">n/a</td></tr>
       </tbody>
     </table>
     </div>
-    <p class="lede" style="margin-top:18px">What to take from these rows. Without the skill the model already rewrites cleanly, so there is no quality gap to close; the skill mainly costs time and tokens. The first row is tainted: local mode shared the host home directory, so the baseline could reach the globally installed skill. The second row fixes that with an isolated profile. The third row runs the same comparison in Docker, where the profile is provisioned per run and credentials arrive only through the environment. AgentDiff reports all three rows, including the first flawed one, because hiding it would be the marketing move.</p>
+    <p class="lede" style="margin-top:18px">What to take from these rows. Without the skill the model already rewrites cleanly, so there is no quality gap to close; the skill mainly costs time and tokens. The first row is tainted: local mode shared the host home directory, so the baseline could reach the globally installed skill. The second row fixes that with an isolated profile. The third row runs the same comparison in Docker, where the profile is provisioned per run and credentials arrive only through the environment. AgentDiff reports all of these rows, including the flawed ones, because hiding them would be the marketing move. The two 2026-12-17 rows are the current shape of the product: agents run only in Docker, suites carry <code>fail_to_pass</code>/<code>pass_to_pass</code> roles proven by <code>validate --controls</code>, and each row still has one paired task, so the report withholds a verdict on both. On the humanizer task the skill flipped 0/2 to 2/2 at about five times the tokens; on the caveman task its literal checker rejected both arms for missing “1-rtt” wording, so the skill's brevity benefit was never actually measured there.</p>
   </section>
 
   <section id="science">
@@ -326,7 +328,7 @@
     <ol class="refs">
       <li>
         <span><span class="cite">Jimenez et al., SWE-bench (ICLR 2024)</span> <span class="venue">arXiv:2310.06770.</span>
-        <span class="use">Idea: a task is solved when the tests pass, not when a judge likes the answer. In code: hidden checks are overlaid after the agent finishes and its diff is captured, in <code>orchestrator/engine.py</code>. Test: <code>tests/unit/test_sandbox_eval.py</code>. <a href="https://arxiv.org/abs/2310.06770">Paper</a></span></span>
+        <span class="use">Idea: a task is solved when the tests pass, not when a judge likes the answer, and the suite splits into fail-to-pass (red at base, green after a fix) and pass-to-pass (green in both). In code: hidden checks overlaid after the diff is captured, <code>role</code> fields on checks and <code>validate_task_controls</code> in <code>orchestrator/engine.py</code>; agent test edits are rolled back before scoring. Tests: <code>tests/unit/test_sandbox_eval.py</code>, <code>tests/unit/test_controls.py</code>. <a href="https://arxiv.org/abs/2310.06770">Paper</a></span></span>
       </li>
       <li>
         <span><span class="cite">Wilson, Probable Inference (JASA 1927)</span> <span class="venue">22(158):209–212.</span>
@@ -340,8 +342,16 @@
         <span><span class="cite">McNemar, Note on Correlated Proportions (Psychometrika 1947)</span> <span class="venue">12(2):153–157.</span>
         <span class="use">Idea: for paired pass/fail results, test the discordant pairs exactly instead of using an unpaired approximation. In code: <code>mcnemar_exact</code> in <code>metrics/stats.py</code>, reported p-value in every summary. Tests: known values in <code>test_stats_rigor.py</code>, symmetry and bounds in <code>test_stats_properties.py</code>. <span class="doi">doi:10.1007/BF02295996</span></span></span>
       </li>
+      <li>
+        <span><span class="cite">Liu et al., EvalPlus (2023)</span> <span class="venue">arXiv:2305.01210.</span>
+        <span class="use">Idea: weak tests pass wrong code and even reorder model rankings; strengthening tests from a reference cuts apparent pass rates by double digits. In code: <code>validate --controls</code> requires the suite to fail at base and on a faulty variant before it is trusted, and <code>agentdiff autoeval</code> keeps only criteria that survive base/pilot stability repeats. Tests: <code>tests/unit/test_controls.py</code>, <code>tests/unit/test_autoeval.py</code>. <a href="https://arxiv.org/abs/2305.01210">Paper</a></span></span>
+      </li>
+      <li>
+        <span><span class="cite">Miller, Adding Error Bars to Evals (2024)</span> <span class="venue">arXiv:2411.00640.</span>
+        <span class="use">Idea: tasks, not repeats, are the effective sample size; a paired design should state its minimum detectable effect before claiming anything. In code: <code>mde_pp_from_deltas</code> in <code>metrics/stats.py</code>, shown in every report. Tests: <code>tests/unit/test_controls.py</code>. <a href="https://arxiv.org/abs/2411.00640">Paper</a></span></span>
+      </li>
     </ol>
-    <p class="lede" style="margin-top:14px">Repeats, bootstrap intervals and multiple-testing correction follow Georges et al. (2007), Efron and Tibshirani (1993) and Holm (1979). Full citations are in <a href="https://github.com/aa-blinov/agentdiff/blob/main/docs/methodology.md">docs/methodology.md</a>.</p>
+    <p class="lede" style="margin-top:14px">Repeats, bootstrap intervals, power analysis and multiple-testing correction follow Georges et al. (2007), Efron and Tibshirani (1993), Miller (2024) and Holm (1979). Full citations are in <a href="https://github.com/aa-blinov/agentdiff/blob/main/docs/methodology.md">docs/methodology.md</a>.</p>
   </section>
 
 
@@ -400,11 +410,11 @@
   <section id="limits">
     <hr class="sec-rule">
     <h2>What it does not do</h2>
-    <p class="lede">Five limits to read before you use a result.</p>
-    <p class="lede"><strong>The checks are yours.</strong> A pass means your checks passed. It does not prove the solution is correct, and no model grades the answer.</p>
+    <p class="lede">Six limits to read before you use a result.</p>
+    <p class="lede"><strong>The checks are yours.</strong> A pass means your checks passed. It does not prove the solution is correct, and no model grades the answer. <code>autoeval</code> can propose criteria, but they count only after surviving base/pilot stability controls and being frozen.</p>
     <p class="lede"><strong>Quality and cost stay separate.</strong> AgentDiff does not rank agents by one invented score.</p>
     <p class="lede"><strong>Agents vary between runs.</strong> With too few tasks the report says so and withholds the conclusion.</p>
-    <p class="lede"><strong>Local mode runs on your host.</strong> It inherits your environment. Docker is the default, but even a container is defense in depth rather than a barrier against hostile code.</p>
+    <p class="lede"><strong>Agents run only in Docker.</strong> They never inherit your host environment or home directory, but even a container is defense in depth rather than a barrier against hostile code.</p>
     <p class="lede"><strong>Cost is reported only when the provider reports it.</strong> Otherwise the report marks it unknown instead of writing zero.</p>
     <p class="lede"><strong>The image needs the agent CLI.</strong> The repository ships a clean OpenCode image, not every possible agent.</p>
   </section>
@@ -412,14 +422,17 @@
   <section id="quickstart">
     <hr class="sec-rule">
     <h2>Quickstart</h2>
-    <p class="lede">Prerequisites: Python 3.11+, Git, and an authenticated coding agent; <code>agentdiff doctor</code> checks all three. No agent handy? The deterministic <code>fake</code> adapter tours the whole engine.</p>
+    <p class="lede">Prerequisites: Python 3.11+, Git, and Docker (agents run only in containers; <code>sandbox.image</code> must contain the agent CLI, build the bundled one below). <code>agentdiff doctor</code> checks the toolchain. No agent handy? The deterministic <code>fake</code> adapter tours the whole engine.</p>
     <div class="listing">
       <button class="copy-btn" data-copy="qs" type="button">Copy</button>
       <pre id="qs"><span class="c"># from a local checkout of this repository</span>
 <span class="p">$</span> uv sync
+<span class="p">$</span> docker build -f docker/Dockerfile.opencode -t agentdiff-opencode:local docker/
 <span class="p">$</span> uv run agentdiff doctor
 <span class="p">$</span> uv run agentdiff init
 <span class="p">$</span> uv run agentdiff validate
+<span class="p">$</span> uv run agentdiff validate --controls
+<span class="p">$</span> uv run agentdiff autoeval --rounds 3
 
 <span class="c"># edit .agentdiff/benchmark.yaml, then:</span>
 <span class="p">$</span> uv run agentdiff run --json

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from agentdiff.metrics.stats import INVALID_STATUSES, summarise_pairing, summarize_variant
 from agentdiff.orchestrator.engine import experiment_dir, load_manifest
+from agentdiff.reporting.verdict import build_skill_verdict
 from agentdiff.storage.repository import Repository
 
 
@@ -95,7 +96,12 @@ def build_summary(state_root: Path, exp_id: str) -> dict:
                 row["lines_added"] = meta.get("metrics", {}).get("lines_added")
                 row["lines_removed"] = meta.get("metrics", {}).get("lines_removed")
                 row["checks"] = [
-                    {"id": c.get("id"), "passed": c.get("passed"), "required": c.get("required")}
+                    {
+                        "id": c.get("id"),
+                        "passed": c.get("passed"),
+                        "required": c.get("required"),
+                        "role": c.get("role", "general"),
+                    }
                     for c in meta.get("checks", [])
                 ]
             except Exception:
@@ -109,6 +115,15 @@ def build_summary(state_root: Path, exp_id: str) -> dict:
         else []
     )
     exp_row = store.get_experiment(exp_id) or {}
+    verdict = build_skill_verdict(
+        {
+            "baseline": baseline,
+            "candidate": candidate,
+            "variants": variants,
+            "paired": paired,
+            "runs": run_rows,
+        }
+    )
     return {
         "experiment_id": exp_id,
         "name": cfg.get("benchmark", {}).get("name"),
@@ -119,6 +134,7 @@ def build_summary(state_root: Path, exp_id: str) -> dict:
         "candidate": candidate,
         "variants": variants,
         "paired": paired,
+        "verdict": verdict,
         "task_matrix": task_matrix,
         "tasks": tasks_meta,
         "runs": run_rows,

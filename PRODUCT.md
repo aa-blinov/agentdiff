@@ -18,12 +18,19 @@ need evidence their extension helps, and researchers running reproducible compar
 - Slogan: "Benchmark your coding agents. Measure what actually works."
 - Position: objective evaluation by tests, never an LLM judge; unknown metrics shown
   as unknown, never zero; small samples flagged "Insufficient evidence".
+- Reliability is a product feature, not a footnote: F2P/P2P check roles,
+  `validate --controls` discrimination proofs, test-edit scrubbing, MDE
+  reporting, and `agentdiff autoeval` (agent-proposed criteria, stability
+  filter, frozen suite, repeated measurement rounds).
 - Verified integrations: OpenCode and Codex CLIs; Claude Code headless unverified.
 - Real measured numbers from the humanizer-ru skill experiment (see
   examples/skill-comparison-real): input scanner score 26/100; isolated A/B —
   baseline 2/2 succeeded (467K tokens total, scanner 96/92), candidate 1/2 + 1 timeout
   (533K tokens, scanner 95/92); report experiment exp_20261212_191757_b40247.
+  Later Docker-only Ember run (2026-12-17, experiment exp_20261217_191822_e636fc):
+  baseline 0/2, candidate 2/2 (+100 pp on one paired task, still
+  "Insufficient evidence"), tokens 75K → 383K total.
 - Local-first, no telemetry, Apache-2.0, Python 3.11+.
-- Honest limitations: docker execution not wired yet (fails loudly), local sandbox is
-  not a security boundary, global skill discovery leaks into local baseline runs
-  unless the agent profile is isolated.
+- Honest limitations: execution is Docker-only (the image must contain the agent
+  CLI); agent CLIs that discover globally installed skills cannot leak into a
+  baseline because containers never see the host home.

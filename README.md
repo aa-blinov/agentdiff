@@ -9,7 +9,7 @@ task on the same starting commit under two configurations, scores both with your
 checks, and reports the difference in success rate, tokens, wall time and cost.
 
 Website: <https://aa-blinov.github.io/agentdiff/>
-Release: [v1.0.0](https://github.com/aa-blinov/agentdiff/releases/tag/v1.0.0)
+Release: [v2.0.0](https://github.com/aa-blinov/agentdiff/releases/tag/v2.0.0)
 
 ## The problem
 
@@ -26,12 +26,16 @@ support.
 
 - Runs your installed coding agents, or any CLI through a command template.
 - Materializes each run from the same commit into a fresh workspace, without the
-  source `.git` history. Runs execute in hardened Docker containers by default:
+  source `.git` history. Runs execute only in hardened Docker containers:
   clean harness image, provisioned per-run profile, host credentials only through an
   explicit allowlist.
 - Overlays per-variant skills and config files, then captures the result diff before
   hidden evaluation files are applied.
 - Scores runs with your commands, file assertions and diff guards. No LLM judge.
+  Checks can carry SWE-bench-style `fail_to_pass`/`pass_to_pass` roles, validated
+  before any agent run via `agentdiff validate --controls` (red at base, green on
+  a reference patch, red on a faulty variant); agent edits to tests are rolled
+  back before scoring.
 - Records normalized events in JSONL, metrics in SQLite and artifacts per run: patch,
   logs, verification results, token and cost data.
 - Reports successes, failures, timeouts and invalid runs separately, with paired
@@ -64,8 +68,11 @@ was slower and one run timed out. AgentDiff reports this as it happened.
 
 ## Quickstart
 
-Requirements: Python 3.11 or newer, Git, and at least one coding agent CLI installed
-and authenticated. `agentdiff doctor` checks all of it.
+Requirements: Python 3.11 or newer, Git, and Docker. Agents always run inside
+containers, so `sandbox.image` must contain the agent CLI (build the bundled one
+with `docker build -f docker/Dockerfile.opencode -t agentdiff-opencode:local docker/`)
+and credentials arrive only via `variant.env` / `profile_files`.
+`agentdiff doctor` checks the toolchain.
 
 ```bash
 git clone https://github.com/aa-blinov/agentdiff.git
@@ -126,7 +133,8 @@ on a machine with the binary. The adapter refuses to guess instead of inventing 
 |---|---|
 | `agentdiff init` | create `.agentdiff/` with a starter benchmark |
 | `agentdiff doctor` | check Git, Docker, agents, versions, configuration |
-| `agentdiff validate` | strict configuration validation |
+| `agentdiff validate` | strict configuration validation (`--controls`: F2P/P2P control runs in Docker) |
+| `agentdiff autoeval` | agent proposes criteria, keeps only stable ones, freezes them and measures in rounds |
 | `agentdiff schema` | print the JSON Schema for `benchmark.yaml` |
 | `agentdiff run` | run an experiment from configuration |
 | `agentdiff compare` | build and run an ad hoc two-variant comparison |
@@ -152,7 +160,6 @@ benchmark:
   name: python-backend-benchmark
 
 execution:
-  sandbox: docker         # default; local is an explicit trusted-only opt-in
   provision_skills_to_profile: true
   repeats: 3
   parallelism: 2
@@ -161,6 +168,9 @@ execution:
     max_usd: 20
     max_runs: 50
     unknown_cost_policy: reject
+
+sandbox:
+  image: agentdiff-opencode:local   # required; must contain the agent CLI
 
 variants:
   baseline:
@@ -209,8 +219,10 @@ Details: [docs/configuration.md](docs/configuration.md).
    Git history. The original repository is untouched.
 3. Variant skills and config files are copied into the workspace. The agent runs, and
    its events are normalized into `events.jsonl`.
-4. The diff is captured. Only then are hidden evaluation files applied and the checks
-   executed, so an agent cannot edit the tests that grade it.
+4. The diff is captured, agent edits to test files are rolled back, and only then
+   are hidden evaluation files applied and the checks executed, so an agent cannot
+   edit the tests that grade it. Before trusting a suite, `validate --controls`
+   proves it discriminates (fail_to_pass red at base, pass_to_pass green).
 5. Metrics are recomputed from persisted events, stored in SQLite, and rendered into
    reports.
 
@@ -222,7 +234,10 @@ Details: [docs/configuration.md](docs/configuration.md).
   runs, not infrastructure errors.
 - Variants are compared paired by task, with the delta expressed in percentage points.
   Below three paired tasks the report prints "Insufficient evidence to establish a
-  reliable improvement" instead of a verdict.
+  reliable improvement" instead of a verdict. If the baseline passes every paired
+  task the report also flags a ceiling effect: such a set cannot show an
+  improvement, only a regression. `agentdiff validate` prints a conservative
+  planning MDE for the planned task count before you spend runs.
 - With one run per task the delta is tested with the exact two-sided McNemar test on
   discordant pairs. With repeats, task-level rates are compared and the interval is a
   percentile bootstrap resampled over tasks (2000 resamples, fixed seed). Repeats are
@@ -232,7 +247,10 @@ Details: [docs/configuration.md](docs/configuration.md).
   Holm-Bonferroni control when several tests are reported.
 - Cost is `reported`, `estimated` from your price table, or `unavailable`. Unknown is
   never treated as zero, and coverage counts are shown.
-- No composite score is produced by default.
+- No composite score is produced by default. Instead each report opens with a
+  skill verdict (`HELPS`, `HURTS`, `NO RELIABLE EFFECT`, `INSUFFICIENT EVIDENCE`,
+  or `UNMEASURED (ceiling effect)`) plus per-criterion flips showing exactly
+  which checks the skill changed.
 
 References behind these choices: SWE-bench (arXiv:2310.06770), HumanEval
 (arXiv:2107.03374), Wilson (JASA 1927, doi:10.1080/01621459.1927.10502953),
@@ -244,7 +262,7 @@ Tibshirani (An Introduction to the Bootstrap, 1993). Full text in
 
 ## Docker sandbox
 
-Docker is the default. Build the clean harness image from the repository
+Agents always run in Docker; there is no host/local execution mode. Build the clean harness image from the repository
 (`docker/Dockerfile.opencode`, pinned OpenCode version, no host skills or logins):
 
 ```bash
@@ -253,7 +271,6 @@ docker build -f docker/Dockerfile.opencode -t agentdiff-opencode:local docker/
 
 ```yaml
 execution:
-  sandbox: docker
   provision_skills_to_profile: true
 sandbox:
   image: agentdiff-opencode:local
@@ -299,27 +316,23 @@ and returns exit code 1 when a gate fails. A workflow example is in
 - No telemetry, no backend, no account. Results stay in `.agentdiff/`.
 - Known secret shapes and secret-looking keys are redacted from events, logs,
   manifests, errors and reports. Redaction is best effort, not a guarantee.
-- The local sandbox is not a security boundary. Agent code runs with your user rights
-  and environment, because it needs them to authenticate. Use it on repositories you
-  trust.
-- Agent CLIs that discover globally installed skills can leak them into a baseline in
-  plain local mode. Set `execution.isolate_profile: true` for an empty per-run
-  profile (credentials then come from `variant.env`), or use the Docker sandbox,
-  which cannot see the host home at all. Experiment 1 in
-  `examples/skill-comparison-real` documents the leak.
-- Docker is the default sandbox. Local mode is an explicit opt-in for trusted
-  repositories and records a warning event on every run.
+- Agents always run in Docker containers and never see the host home, including
+  globally installed skills/logins. Credentials come only from `variant.env` or
+  explicit `profile_files`. (An early experiment, documented in
+  `examples/skill-comparison-real`, showed how host-profile leakage can contaminate
+  a baseline; Docker-only execution removes that class of leak.)
+- Docker is defense-in-depth, not proof against malicious code: the image must
+  provide a clean agent install, and tasks/repos you benchmark are still untrusted
+  input to the agent.
 
 Details: [docs/security.md](docs/security.md) and [SECURITY.md](SECURITY.md).
 
 ## Limitations
 
-- Docker mode requires an image with the agent installed and does not isolate the
-  provider's network traffic beyond the chosen policy; `restricted` blocks outbound
-  access, including the model API.
-- Local mode has no network isolation and is not a security boundary.
-  `isolate_profile` hides the host home directory only; the agent still runs as a
-  host process and inherits the rest of the environment. Prefer Docker.
+- Execution requires Docker and an image with the agent (and the verification
+  toolchain, e.g. `python`/`pytest`) installed. It does not isolate the provider's
+  network traffic beyond the chosen policy; `restricted` blocks outbound access,
+  including the model API.
 - Claude Code headless support is unverified.
 - A strict money cap cannot be guaranteed when the provider reports cost late or not
   at all.

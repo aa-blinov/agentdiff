@@ -70,53 +70,6 @@ class RunResult:
     timed_out: bool = False
 
 
-class LocalRunner:
-    """Runs commands on the host. Not a security boundary."""
-
-    name = "local"
-
-    def spawn(self, cmd: list[str], cwd: Path, env: dict[str, str]) -> subprocess.Popen:
-        return subprocess.Popen(
-            cmd,
-            cwd=str(cwd),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            env={**os.environ, **env},
-        )
-
-    def run_shell(
-        self,
-        command: str,
-        cwd: Path,
-        timeout: int,
-        env: dict[str, str] | None = None,
-    ) -> RunResult:
-        merged = {**os.environ, **(env or {})}
-        try:
-            proc = subprocess.run(
-                command,
-                shell=True,
-                cwd=str(cwd),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                env=merged,
-            )
-            return RunResult(proc.returncode, (proc.stdout or "") + (proc.stderr or ""))
-        except subprocess.TimeoutExpired as exc:
-            out = ""
-            for stream in (exc.stdout, exc.stderr):
-                if stream:
-                    out += stream.decode(errors="replace") if isinstance(stream, bytes) else stream
-            return RunResult(-1, out + f"\ntimeout after {timeout}s", timed_out=True)
-
-
 class DockerRunner:
     """Executes the agent and the checks inside a throwaway container.
 
@@ -176,9 +129,7 @@ class DockerRunner:
     def ensure_ready(self) -> None:
         """Daemon-side preparation: internal network for 'restricted' runs."""
         if not docker_available():
-            raise SandboxError(
-                "docker daemon is not available; start Docker or use execution.sandbox: local"
-            )
+            raise SandboxError("docker daemon is not available; start Docker and retry")
         if self.network_mode == "restricted":
             self.ensure_internal_network()
 

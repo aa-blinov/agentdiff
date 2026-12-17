@@ -13,11 +13,14 @@ Verified against the installed `opencode` binary (`opencode run --help`) and liv
 opencode run --format json --auto --model <provider/model[#variant]> <prompt>
 ```
 
-Runs with cwd = run workspace. Events: `text` parts → `agent_message`; `step_finish`
-tokens (`input/output/reasoning/cache.read/cache.write`) → `token_usage`; `cost` →
-reported cost. Auth: `opencode auth` (subscription or provider API keys via env).
+Runs with cwd = run workspace, inside the Docker container. Events: `text` parts →
+`agent_message`; `step_finish` tokens (`input/output/reasoning/cache.read/cache.write`)
+→ `token_usage`; `cost` → reported cost. Auth: provider keys arrive only through
+`variant.env` (for example `OPENCODE_API_KEY: ${OPENCODE_API_KEY}`) or auth files
+forwarded with `variant.profile_files`; host logins are invisible in the container.
 Skills/MCP: supplied through variant `config_files` (e.g. `opencode.json`, skill dirs)
-and `skills`.
+and `skills`, provisioned into the per-run profile when
+`execution.provision_skills_to_profile` is on.
 
 ## Codex (`agent: codex`)
 
@@ -27,11 +30,12 @@ Verified against `codex exec --help`:
 codex exec --json -C <workspace> -s workspace-write -m <model> [-c model_reasoning_effort="..."] <prompt>
 ```
 
-Usage parsed from `turn.completed`. Auth: `codex login` or `OPENAI_API_KEY`.
+Usage parsed from `turn.completed`. Auth inside the container: `OPENAI_API_KEY` via
+`variant.env`, or a Codex auth file forwarded with `variant.profile_files`.
 
 ## Claude Code (`agent: claude-code`)
 
-Detection only in this build. Headless flags were **not** verified against a local
+Detection only in this build. Headless flags were **not** verified against an installed
 `claude` binary, so the adapter refuses to invent them. Use `generic` with your own
 verified command:
 

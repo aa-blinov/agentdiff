@@ -25,9 +25,10 @@ version: 1
 benchmark:
   name: report-bench
 execution:
-  sandbox: local
   repeats: 1
   timeout_seconds: 30
+sandbox:
+  image: python:3.12-slim
 variants:
   baseline:
     agent: fake

@@ -60,9 +60,37 @@ def render_markdown(summary: dict) -> str:
             stats_line += (
                 f", 95% CI [{paired['ci95_low_pp']:+.1f}, {paired['ci95_high_pp']:+.1f}] pp"
             )
+        if paired.get("mde_pp") is not None:
+            stats_line += f", MDE ≈ {paired['mde_pp']:.1f} pp (80% power, observed task variance)"
         lines += [stats_line, ""]
     if paired.get("note"):
         lines += [f"> {paired['note']} (paired tasks: {paired.get('paired_tasks')})", ""]
+    if paired.get("diagnosis"):
+        lines += [f"> Diagnosis: {paired['diagnosis']}", ""]
+    verdict = summary.get("verdict") or {}
+    if verdict.get("label"):
+        lines += [f"## Skill verdict: {verdict['label']}", ""]
+        for reason in verdict.get("reasons", []):
+            lines.append(f"- {reason}")
+        for flip in verdict.get("criteria_flips", []):
+            lines.append(
+                f"- Criterion `{flip['check_id']}` ({flip.get('role', 'general')}): "
+                f"baseline {flip['baseline_passed']}/{flip['baseline_total']} passed, "
+                f"candidate {flip['candidate_passed']}/{flip['candidate_total']} passed "
+                f"(flips up {flip['flips_up']}, down {flip['flips_down']})"
+            )
+        behavior = verdict.get("behavior", {})
+        if behavior.get("token_delta_total") is not None:
+            lines.append(
+                f"- Paired token delta over {behavior.get('paired_runs')} run(s): "
+                f"{behavior['token_delta_total']:+d}"
+            )
+        if verdict.get("activation", {}).get("skill_overlay_files"):
+            lines.append(
+                "- Skill overlay in candidate diff: "
+                + ", ".join(verdict["activation"]["skill_overlay_files"][:3])
+            )
+        lines.append("")
     lines += [
         "## Task matrix",
         "",
@@ -146,6 +174,8 @@ def render_html(summary: dict, state_root: Path | None = None, include_diffs: bo
         if paired.get("note")
         else ""
     )
+    if paired.get("diagnosis"):
+        note_html += f'<div class="note">Diagnosis: {_esc(paired["diagnosis"])}.</div>'
     stats_html = ""
     if paired.get("test"):
         bits = [f"Paired test: {paired['test']}"]
@@ -153,6 +183,11 @@ def render_html(summary: dict, state_root: Path | None = None, include_diffs: bo
             bits.append(f"p = {paired['p_value']}")
         if paired.get("ci95_low_pp") is not None:
             bits.append(f"95% CI [{paired['ci95_low_pp']:+.1f}, {paired['ci95_high_pp']:+.1f}] pp")
+        if paired.get("mde_pp") is not None:
+            bits.append(f"MDE ≈ {paired['mde_pp']:.1f} pp (80% power, observed task variance)")
+        verdict = summary.get("verdict") or {}
+        if verdict.get("label"):
+            bits.append(f"Skill verdict: {verdict['label']}")
         stats_html = f'<p class="sub">{" · ".join(bits)}</p>'
 
     matrix_head = "".join(f"<th>{_esc(v)}</th>" for v in variants)

@@ -4,8 +4,10 @@ benchmark:
   description: Deterministic demo with the fake adapter (no agent binary needed)
 
 execution:
-  sandbox: local
-  timeout_seconds: 30
+  timeout_seconds: 120
+
+sandbox:
+  image: python:3.12-slim
 
 variants:
   baseline:
@@ -27,6 +29,7 @@ tasks:
       - id: unit
         command: python -c "import app; assert app.add(2,3)==5"
         required: true
+        role: fail_to_pass   # must fail at base_commit; see `agentdiff validate --controls`
 
 report:
   formats: [html, markdown, json]

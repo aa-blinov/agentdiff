@@ -36,9 +36,10 @@ version: 1
 benchmark:
   name: demo-bench
 execution:
-  sandbox: local
   repeats: 1
   timeout_seconds: 30
+sandbox:
+  image: python:3.12-slim
 variants:
   baseline:
     agent: fake
@@ -249,10 +250,10 @@ async def test_rerun_creates_new_experiment(repo, tmp_path):
     assert len(store.get_runs(again["experiment_id"])) == 2
 
 
-def test_docker_mode_requires_image(tmp_path):
+def test_image_required(tmp_path):
     cfg_path = tmp_path / "b.yaml"
     cfg_path.write_text(
-        CONFIG.replace("VERIFY_CMD", VERIFY).replace("sandbox: local", "sandbox: docker"),
+        CONFIG.replace("VERIFY_CMD", VERIFY).replace("sandbox:\n  image: python:3.12-slim\n", ""),
         encoding="utf-8",
     )
     with pytest.raises(Exception, match="sandbox.image"):
@@ -260,7 +261,7 @@ def test_docker_mode_requires_image(tmp_path):
 
 
 async def test_docker_mode_routes_agent_setup_and_checks_through_runner(
-    repo, tmp_path, monkeypatch
+    repo, tmp_path, monkeypatch, make_host_runner
 ):
     """The docker path is wired end to end; the runner itself is exercised in
     tests/integration/test_docker_sandbox.py against a real daemon."""
@@ -285,9 +286,7 @@ async def test_docker_mode_routes_agent_setup_and_checks_through_runner(
             return self.inner.run_shell(command, cwd, timeout, env)
 
     def fake_build(cfg, workspace, variant, profile_dir=None):
-        from agentdiff.sandbox.runner import LocalRunner
-
-        return RecordingRunner(LocalRunner())
+        return RecordingRunner(make_host_runner())
 
     monkeypatch.setattr(engine_mod, "build_runner", fake_build)
 
@@ -298,7 +297,6 @@ async def test_docker_mode_routes_agent_setup_and_checks_through_runner(
 benchmark:
   name: docker-wiring
 execution:
-  sandbox: docker
   timeout_seconds: 30
 sandbox:
   image: python:3.12-slim
